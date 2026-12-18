@@ -20,6 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell, Check, ChevronLeft, ChevronRight, Search, type LucideIcon } from 'lucide-react-native';
 import { F, R, S, SIZE, T, toneColors, useUI, type Tone } from './theme';
+import { hapticSelection } from '../utils/haptics';
 
 const STROKE = 1.8;
 
@@ -100,10 +101,14 @@ export function GreetingHeader({
           </View>
         )}
         <View style={{ flex: 1 }}>
-          <Text style={[T.label, { color: c.textSecondary }]}>Hola de nuevo</Text>
-          <Text style={{ fontFamily: F.bold, fontSize: 18, lineHeight: 24, color: c.text }} numberOfLines={1}>
-            {name}
+          <Text style={[T.label, { color: c.textSecondary }]} numberOfLines={1} adjustsFontSizeToFit>
+            Hola de nuevo
           </Text>
+          {name ? (
+            <Text style={{ fontFamily: F.bold, fontSize: 18, lineHeight: 24, color: c.text }} numberOfLines={1} adjustsFontSizeToFit>
+              {name}
+            </Text>
+          ) : null}
         </View>
       </Pressable>
       <IconButtonBell onPress={onPressBell} dot={hasAlert} />
@@ -288,8 +293,9 @@ export function Button({
         {
           flexDirection: 'row',
           gap: 6,
-          height,
+          minHeight: height,
           paddingHorizontal: 18,
+          paddingVertical: 6,
           borderRadius: height >= 56 ? R.tile : R.button,
           backgroundColor: primary ? c.primary : variant === 'danger' ? c.dangerSoft : c.surfaceAlt,
           borderWidth: primary ? 0 : 1,
@@ -300,7 +306,13 @@ export function Button({
       ]}
     >
       {Icon ? <Icon size={17} color={fg} strokeWidth={primary ? 2.2 : STROKE} /> : null}
-      <Text style={[primary ? T.button : T.buttonSecondary, height >= 56 ? { fontSize: 16 } : null, { color: fg }]}>{label}</Text>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={[primary ? T.button : T.buttonSecondary, height >= 56 ? { fontSize: 16 } : null, { color: fg, flexShrink: 1 }]}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -377,7 +389,9 @@ export function QuickAction({
           >
             <Icon size={primary ? 22 : 20} color={primary ? c.onPrimary : c.text} strokeWidth={primary ? 2.2 : STROKE} />
           </View>
-          <Text style={[T.quickLabel, { color: c.text }]}>{label}</Text>
+          <Text style={[T.quickLabel, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit>
+            {label}
+          </Text>
         </>
       )}
     </Pressable>
@@ -395,12 +409,16 @@ export function Chip({ label, active, onPress }: { label: string; active?: boole
   const { c } = useUI();
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        hapticSelection();
+        onPress?.();
+      }}
       accessibilityRole="button"
       accessibilityState={{ selected: !!active }}
       style={{
-        height: SIZE.chip,
+        minHeight: SIZE.chip,
         paddingHorizontal: 14,
+        paddingVertical: 6,
         borderRadius: R.pill,
         justifyContent: 'center',
         backgroundColor: active ? c.chipActiveBg : c.surface,
@@ -408,7 +426,9 @@ export function Chip({ label, active, onPress }: { label: string; active?: boole
         borderColor: c.border,
       }}
     >
-      <Text style={{ fontFamily: active ? F.semibold : F.medium, fontSize: 13, color: active ? c.chipActiveText : c.text }}>{label}</Text>
+      <Text style={{ fontFamily: active ? F.semibold : F.medium, fontSize: 13, color: active ? c.chipActiveText : c.text }} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -459,14 +479,19 @@ export function Segmented<K extends string>({
         return (
           <Pressable
             key={o.key}
-            onPress={() => onChange(o.key)}
+            onPress={() => {
+              hapticSelection();
+              onChange(o.key);
+            }}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             style={[
               styles.center,
               {
                 flex: 1,
-                height: SIZE.segmented,
+                minHeight: SIZE.segmented,
+                paddingHorizontal: 6,
+                paddingVertical: 6,
                 borderRadius: 10,
                 backgroundColor: active ? (tone ? tone.bg : c.chipActiveBg) : 'transparent',
               },
@@ -474,6 +499,7 @@ export function Segmented<K extends string>({
           >
             <Text
               numberOfLines={1}
+              adjustsFontSizeToFit
               style={{
                 fontFamily: active ? (tone ? F.bold : F.semibold) : F.medium,
                 fontSize: options.length > 3 ? 12 : 13,
@@ -513,7 +539,11 @@ export function StatTile({
   const body = (
     <>
       <View style={[styles.row, { gap: 4 }]}>
-        <Text style={[large ? T.captionStrong : T.tileLabel, { color: c.textSecondary, fontFamily: F.medium }]} numberOfLines={1}>
+        <Text
+          style={[large ? T.captionStrong : T.tileLabel, { color: c.textSecondary, fontFamily: F.medium, flexShrink: 1 }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
           {label}
         </Text>
         {LabelIcon ? <LabelIcon size={13} color={c.textSecondary} strokeWidth={STROKE} /> : null}
@@ -721,7 +751,10 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
   const { c } = useUI();
   return (
     <Pressable
-      onPress={() => onChange(!value)}
+      onPress={() => {
+        hapticSelection();
+        onChange(!value);
+      }}
       accessibilityRole="switch"
       accessibilityState={{ checked: value }}
       accessibilityLabel={label}

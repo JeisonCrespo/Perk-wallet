@@ -56,6 +56,7 @@ import {
 } from '../../src/ui/components';
 import { BottomSheet, CreditCardItem, FormLabel, OtherMoneyRow } from '../../src/ui/blocks';
 import { PayBeforeCutNote, usePrivacy } from '../../src/ui/features';
+import { hapticSuccess } from '../../src/utils/haptics';
 import { getNextMonthlyOccurrence } from '../../src/services/notificationService';
 
 const OWNER_QUICK_CHIPS = [
@@ -254,6 +255,7 @@ export default function AccountsScreen() {
     setUsBankClosingDay('');
     setUsBankDueDay('');
     setShowUSBankModal(false);
+    hapticSuccess();
   };
 
   const handleCreateManualAccount = async () => {
@@ -282,6 +284,7 @@ export default function AccountsScreen() {
     setClosingDay('');
     setDueDay('');
     setShowManualModal(false);
+    hapticSuccess();
   };
 
   const handleSaveCreditCardSettings = async () => {
@@ -293,6 +296,7 @@ export default function AccountsScreen() {
       parseInt(editDue, 10) || 0
     );
     setEditingCard(null);
+    hapticSuccess();
   };
 
   const openTransferModal = () => {

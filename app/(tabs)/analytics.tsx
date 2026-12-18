@@ -49,6 +49,7 @@ import {
 } from '../../src/ui/blocks';
 import { Ionicons } from '@expo/vector-icons';
 import { RemittanceCard, usePrivacy } from '../../src/ui/features';
+import { hapticSuccess } from '../../src/utils/haptics';
 
 const MONTH_NAMES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -408,6 +409,7 @@ export default function AnalyticsAndBudgetsScreen() {
     setBudgetLimit('');
     setLinkedCategoryId('');
     setShowAddBudgetModal(false);
+    hapticSuccess();
   };
 
   const netCashflow = totalIncome - totalExpense;
@@ -787,6 +789,7 @@ export default function AnalyticsAndBudgetsScreen() {
                 const val = parseFloat(manualSpendInput);
                 if (val && val > 0 && addingSpendBudgetId) {
                   await addManualSpendToBudget(addingSpendBudgetId, val);
+                  hapticSuccess();
                 }
                 setAddingSpendBudgetId(null);
               }}

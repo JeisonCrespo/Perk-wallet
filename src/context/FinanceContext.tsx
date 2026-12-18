@@ -23,6 +23,7 @@ import {
 } from '../db/database';
 import { syncRecurringNotifications, syncAllNotifications, scheduleDailyExpenseReminder } from '../services/notificationService';
 import { matchAccountForAlert, parseBankAlertsOrCsv } from '../services/bankAutoImportService';
+import { hapticSuccess } from '../utils/haptics';
 
 export interface AppBackupPayload {
   version: number;
@@ -210,6 +211,7 @@ interface FinanceContextType {
   ) => Promise<void>;
   confirmRecurringItem: (recurringId: string, customAmount?: number, customFee?: number) => Promise<void>;
   postponeRecurringItem: (recurringId: string, daysToPostpone: number) => Promise<void>;
+  postponeRecurringToDate: (recurringId: string, nextDate: string) => Promise<void>;
   skipRecurringCycle: (recurringId: string) => Promise<void>;
   deleteRecurringItem: (recurringId: string) => Promise<(() => Promise<void>) | undefined>;
   // Gráficas
@@ -246,12 +248,12 @@ interface FinanceContextType {
 const FinanceContext = createContext<FinanceContextType | undefined>(undefined);
 
 const DEFAULT_USER_PROFILE: UserProfile = {
-  name: 'Jeison',
-  email: 'jeison@ejemplo.com',
+  name: '',
+  email: '',
   phone: '',
   currency: 'USD',
   accountType: 'Personal',
-  isLogged: true,
+  isLogged: false,
   avatarColor: '#10B981',
 };
 
@@ -1052,6 +1054,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('user_profile', ?)",
       [JSON.stringify(next)]
     );
+    hapticSuccess();
   };
 
   const updateSecuritySettings = async (updates: Partial<SecuritySettings>) => {
@@ -1062,6 +1065,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('security_settings', ?)",
       [JSON.stringify(next)]
     );
+    hapticSuccess();
   };
 
   const setBiometricUnlock = async (enabled: boolean) => {
@@ -1102,9 +1106,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const loginUser = async (name: string, email: string) => {
     await updateUserProfile({
-      name: name.trim() || 'Jeison',
-      email: email.trim() || 'jeison@ejemplo.com',
-      isLogged: true,
+      name: name.trim(),
+      email: email.trim(),
+      isLogged: Boolean(name.trim() || email.trim()),
     });
   };
 
@@ -1191,6 +1195,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       );
     }
     await refreshAll();
+    hapticSuccess();
   };
 
   const reinsertRawTransactions = async (db: any, rows: any[]) => {
@@ -1724,6 +1729,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         prev.map((a) => (a.id === tx.accountId ? { ...a, balance: a.balance + balanceDelta } : a))
       );
     }
+    hapticSuccess();
   };
 
   const transferBetweenAccounts = async ({
@@ -2190,6 +2196,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       [nextCycleDate, recurringId]
     );
     await refreshAll();
+    hapticSuccess();
   };
 
   const postponeRecurringItem = async (recurringId: string, daysToPostpone: number) => {
@@ -2205,6 +2212,20 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       [newDate, newDate, recurringId]
     );
     await refreshAll();
+    hapticSuccess();
+  };
+
+  const postponeRecurringToDate = async (recurringId: string, nextDate: string) => {
+    const item = recurringItems.find((r) => r.id === recurringId);
+    if (!item || !nextDate) return;
+
+    const db = await getDb();
+    await db.runAsync(
+      `UPDATE recurring_items SET next_due_date = ?, postponed_until = ? WHERE id = ?`,
+      [nextDate, nextDate, recurringId]
+    );
+    await refreshAll();
+    hapticSuccess();
   };
 
   const skipRecurringCycle = async (recurringId: string) => {
@@ -2468,7 +2489,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const connectGoogleDrive = useCallback(async (email?: string) => {
-    const chosenEmail = email || userProfile.email || 'jeison@gmail.com';
+    const chosenEmail = email?.trim() || userProfile.email?.trim() || '';
     setIsDriveConnected(true);
     setDriveEmail(chosenEmail);
     const db = await getDb();
@@ -2649,6 +2670,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       updateRecurringSharing,
       confirmRecurringItem,
       postponeRecurringItem,
+      postponeRecurringToDate,
       skipRecurringCycle,
       deleteRecurringItem,
       getCategoryBreakdown,

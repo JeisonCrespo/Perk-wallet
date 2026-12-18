@@ -69,6 +69,7 @@ import {
 import { BottomSheet, FormLabel, InstallmentCard } from '../../src/ui/blocks';
 import { GoalCard, usePrivacy } from '../../src/ui/features';
 import { useUndo } from '../../src/context/UndoContext';
+import { hapticSuccess } from '../../src/utils/haptics';
 import { computeGoalMetrics } from '../../src/utils/goalMetrics';
 
 type ControlSubTab = 'recurring' | 'debts' | 'loans' | 'goals';
@@ -491,6 +492,7 @@ export default function ControlScreen() {
       });
     }
     setShowAddRecModal(false);
+    hapticSuccess();
   };
 
   const handleSaveInstallmentDebt = async () => {
@@ -557,6 +559,7 @@ export default function ControlScreen() {
 
     setEditingDebt(null);
     setShowAddDebtModal(false);
+    hapticSuccess();
   };
 
   const handleSaveLoan = async () => {
@@ -593,6 +596,7 @@ export default function ControlScreen() {
     }
     setEditingLoan(null);
     setShowLoanModal(false);
+    hapticSuccess();
   };
 
   const handleSaveGoal = async () => {
@@ -620,6 +624,7 @@ export default function ControlScreen() {
     setGoalSaved('');
     setGoalTargetDate('');
     setShowGoalModal(false);
+    hapticSuccess();
   };
 
   const frequencyLabel: Record<RecurrenceFrequency, string> = {

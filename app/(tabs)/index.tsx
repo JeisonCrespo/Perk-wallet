@@ -26,6 +26,7 @@ import {
   Send,
   ShoppingBag,
   ShoppingCart,
+  SkipForward,
   Sparkles,
   Tag,
   Trash2,
@@ -89,8 +90,9 @@ import {
   RunwayCard,
   TransactionItem,
 } from '../../src/ui/blocks';
-import { GoalCard, PrivacyEye, usePrivacy } from '../../src/ui/features';
+import { ActionList, GoalCard, PrivacyEye, usePrivacy } from '../../src/ui/features';
 import { useUndo } from '../../src/context/UndoContext';
+import { hapticSuccess } from '../../src/utils/haptics';
 
 function getCategoryLucideIcon(catId: string, type: string): LucideIcon {
   switch (catId) {
@@ -192,6 +194,7 @@ export default function DashboardScreen() {
     deleteTransaction,
     confirmRecurringItem,
     postponeRecurringItem,
+    postponeRecurringToDate,
     skipRecurringCycle,
     updateSavingsGoalAmount,
     userProfile,
@@ -284,6 +287,7 @@ export default function DashboardScreen() {
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
 
   const [moreRecurringItem, setMoreRecurringItem] = useState<RecurringItem | null>(null);
+  const [pickingDateForRec, setPickingDateForRec] = useState<RecurringItem | null>(null);
 
   const MAX_RECENT_TX = 6;
   const [showCalendarHistoryModal, setShowCalendarHistoryModal] = useState(false);
@@ -499,6 +503,7 @@ export default function DashboardScreen() {
           description: description.trim() || undefined,
           date: txDate || today,
         });
+        hapticSuccess();
         setShowAddModal(false);
         return;
       }
@@ -650,13 +655,13 @@ export default function DashboardScreen() {
         ListHeaderComponent={
           <Stack gap={S.section}>
             <GreetingHeader
-              name={userProfile.name || 'Usuario'}
-              initial={(userProfile.name || 'J').charAt(0).toUpperCase()}
+              name={userProfile.name.trim()}
+              initial={(userProfile.name.trim() || 'P').charAt(0).toUpperCase()}
               avatar={
                 userProfile.avatarUri ? (
                   <Avatar
                     uri={userProfile.avatarUri}
-                    initial={(userProfile.name || 'J').charAt(0).toUpperCase()}
+                    initial={(userProfile.name.trim() || 'P').charAt(0).toUpperCase()}
                   />
                 ) : undefined
               }
@@ -1188,6 +1193,7 @@ export default function DashboardScreen() {
                         ? parseFloat(editTxRemitRate.replace(',', '.')) || undefined
                         : undefined,
                   });
+                  hapticSuccess();
                   setEditingTx(null);
                 }}
               />
@@ -1444,34 +1450,60 @@ export default function DashboardScreen() {
         </BottomSheet>
       ) : null}
 
-      {/* Hoja inferior: Opciones "Más" de Por confirmar (+7 días y Omitir) */}
+      {/* Hoja inferior: Opciones "Más" de Por confirmar (ActionList) */}
       {moreRecurringItem ? (
         <BottomSheet
           visible={moreRecurringItem !== null}
-          title={moreRecurringItem.title}
+          title={`${moreRecurringItem.title} · ${mask(formatMoney(moreRecurringItem.amount, cur))}`}
           onClose={() => setMoreRecurringItem(null)}
         >
-          <OptionRow
-            left={<IconTile icon={Clock} tone="info" />}
-            title="Posponer +7 días"
-            subtitle="Reprogramar una semana después"
-            onPress={() => {
-              postponeRecurringItem(moreRecurringItem.id, 7);
-              setMoreRecurringItem(null);
-            }}
-          />
-          <OptionRow
-            left={<IconTile icon={Trash2} tone="danger" />}
-            title="Omitir este ciclo"
-            subtitle="Pasar al siguiente vencimiento sin registrar movimiento"
-            danger
-            onPress={() => {
-              skipRecurringCycle(moreRecurringItem.id);
-              setMoreRecurringItem(null);
-            }}
+          <ActionList
+            items={[
+              {
+                icon: Clock,
+                label: 'Posponer 7 días',
+                onPress: () => {
+                  const id = moreRecurringItem.id;
+                  setMoreRecurringItem(null);
+                  postponeRecurringItem(id, 7);
+                },
+              },
+              {
+                icon: Calendar,
+                label: 'Elegir otra fecha',
+                onPress: () => {
+                  const rec = moreRecurringItem;
+                  setMoreRecurringItem(null);
+                  setPickingDateForRec(rec);
+                },
+              },
+              {
+                icon: SkipForward,
+                label: 'Omitir este ciclo',
+                danger: true,
+                onPress: () => {
+                  const id = moreRecurringItem.id;
+                  setMoreRecurringItem(null);
+                  skipRecurringCycle(id);
+                },
+              },
+            ]}
           />
         </BottomSheet>
       ) : null}
+
+      <DatePickerModal
+        visible={Boolean(pickingDateForRec)}
+        onClose={() => setPickingDateForRec(null)}
+        date={pickingDateForRec?.nextDueDate || today}
+        title="Elegir próxima fecha"
+        onSelectDate={(picked) => {
+          if (pickingDateForRec) {
+            postponeRecurringToDate(pickingDateForRec.id, picked);
+          }
+          setPickingDateForRec(null);
+        }}
+      />
 
       {/* Hoja inferior: Calendario de historial */}
       <CalendarHistorySheet

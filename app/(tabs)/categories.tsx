@@ -4,12 +4,10 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import * as ImagePicker from 'expo-image-picker';
 import * as LocalAuthentication from 'expo-local-authentication';
 import {
   ArrowUpRight,
   Bell,
-  Camera,
   Check,
   CircleDollarSign,
   Cloud,
@@ -34,6 +32,8 @@ import {
 } from '../../src/services/notificationService';
 import { OnboardingView } from '../../src/components/OnboardingView';
 import { ExportCsvSheet } from '../../src/components/ExportCsvSheet';
+import { ProfileModal } from '../../src/components/ProfileModal';
+import { hapticSuccess } from '../../src/utils/haptics';
 import { CurrencyOption, POPULAR_CURRENCIES } from '../../src/constants/currencies';
 import { CATEGORY_COLOR_PALETTE } from '../../src/constants/palette';
 import { useTheme } from '../../src/context/ThemeContext';
@@ -125,10 +125,6 @@ export default function SettingsAndCategoriesScreen() {
   const [showOnboardingModal, setShowOnboardingModal] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
 
-  const [nameInput, setNameInput] = useState(userProfile.name);
-  const [emailInput, setEmailInput] = useState(userProfile.email);
-  const [phoneInput, setPhoneInput] = useState(userProfile.phone || '');
-
   const [currencySearch, setCurrencySearch] = useState('');
 
   const [pinInput, setPinInput] = useState(securitySettings.pinCode || '');
@@ -189,59 +185,8 @@ export default function SettingsAndCategoriesScreen() {
       item.name.toLowerCase().includes(currencySearch.toLowerCase())
   );
 
-  const handlePickAvatar = async () => {
-    Alert.alert('Foto de perfil', 'Elige una opción para tu avatar:', [
-      {
-        text: 'Elegir de galería',
-        onPress: async () => {
-          try {
-            const res = await ImagePicker.launchImageLibraryAsync({
-              mediaTypes: ['images'],
-              allowsEditing: true,
-              aspect: [1, 1],
-              quality: 0.8,
-            });
-            if (!res.canceled && res.assets && res.assets.length > 0) {
-              await updateUserProfile({ avatarUri: res.assets[0].uri });
-            }
-          } catch {
-            Alert.alert('Error', 'No se pudo acceder a las fotos.');
-          }
-        },
-      },
-      ...(userProfile.avatarUri
-        ? [
-            {
-              text: 'Quitar foto',
-              style: 'destructive' as const,
-              onPress: async () => {
-                await updateUserProfile({ avatarUri: '' });
-              },
-            },
-          ]
-        : []),
-      { text: 'Cancelar', style: 'cancel' },
-    ]);
-  };
-
   const handleOpenEditProfile = () => {
-    setNameInput(userProfile.name);
-    setEmailInput(userProfile.email);
-    setPhoneInput(userProfile.phone || '');
     setShowEditProfileModal(true);
-  };
-
-  const handleSaveProfile = async () => {
-    if (!nameInput.trim()) {
-      Alert.alert('Nombre requerido', 'Por favor ingresa tu nombre.');
-      return;
-    }
-    await updateUserProfile({
-      name: nameInput.trim(),
-      email: emailInput.trim(),
-      phone: phoneInput.trim(),
-    });
-    setShowEditProfileModal(false);
   };
 
   const handleOpenSecurity = () => {
@@ -303,6 +248,7 @@ export default function SettingsAndCategoriesScreen() {
     setCatName('');
     setIconSearch('');
     setShowCatEditModal(false);
+    hapticSuccess();
   };
 
   const handleBackupToGoogleDrive = async () => {
@@ -516,11 +462,11 @@ export default function SettingsAndCategoriesScreen() {
             left={
               <Avatar
                 uri={userProfile.avatarUri}
-                initial={(userProfile.name || 'J').charAt(0).toUpperCase()}
+                initial={(userProfile.name.trim() || 'P').charAt(0).toUpperCase()}
                 size={52}
               />
             }
-            title={userProfile.isLogged ? userProfile.name : 'Invitado'}
+            title={userProfile.name.trim() || (userProfile.isLogged ? 'Tu perfil' : 'Invitado')}
             subtitle={userProfile.isLogged ? 'Editar perfil y correo' : 'Toca para editar perfil'}
             chevron
             minHeight={52}
@@ -660,47 +606,10 @@ export default function SettingsAndCategoriesScreen() {
       </Screen>
 
       {/* Hoja inferior: Editar Perfil */}
-      {showEditProfileModal ? (
-        <BottomSheet
-          visible={showEditProfileModal}
-          title="Editar perfil"
-          onClose={() => setShowEditProfileModal(false)}
-          footer={<Button label="Guardar perfil" onPress={handleSaveProfile} />}
-        >
-          <Button
-            label="Cambiar foto de perfil"
-            icon={Camera}
-            variant="secondary"
-            onPress={handlePickAvatar}
-          />
-          <ListGroup>
-            <FormRow label="Nombre">
-              <FormInput
-                placeholder="Ej. Jeison"
-                value={nameInput}
-                onChangeText={setNameInput}
-              />
-            </FormRow>
-            <FormRow label="Correo">
-              <FormInput
-                placeholder="tu@correo.com"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                value={emailInput}
-                onChangeText={setEmailInput}
-              />
-            </FormRow>
-            <FormRow label="Teléfono">
-              <FormInput
-                placeholder="+1 (555) 123-4567"
-                keyboardType="phone-pad"
-                value={phoneInput}
-                onChangeText={setPhoneInput}
-              />
-            </FormRow>
-          </ListGroup>
-        </BottomSheet>
-      ) : null}
+      <ProfileModal
+        visible={showEditProfileModal}
+        onClose={() => setShowEditProfileModal(false)}
+      />
 
       {/* Hoja inferior: Monedas */}
       {showCurrencyModal ? (
