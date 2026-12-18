@@ -61,6 +61,7 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       color TEXT NOT NULL,
       last_synced_at TEXT,
       owner_name TEXT,
+      is_other_person INTEGER DEFAULT NULL,
       credit_limit REAL DEFAULT 0,
       closing_day INTEGER DEFAULT 0,
       due_day INTEGER DEFAULT 0,
@@ -246,6 +247,11 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
   if (currentVersion < 4) {
     try { await db.execAsync(`ALTER TABLE savings_goals ADD COLUMN target_date TEXT;`); } catch {}
     await db.execAsync('PRAGMA user_version = 4;');
+  }
+
+  if (currentVersion < 5) {
+    try { await db.execAsync(`ALTER TABLE accounts ADD COLUMN is_other_person INTEGER DEFAULT NULL;`); } catch {}
+    await db.execAsync('PRAGMA user_version = 5;');
   }
 
   const initializedFlag = await db.getFirstAsync<{ value: string }>(

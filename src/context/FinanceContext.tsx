@@ -84,7 +84,8 @@ interface FinanceContextType {
     newBalance: number,
     newMask?: string,
     newOwnerName?: string,
-    newCurrency?: string
+    newCurrency?: string,
+    newIsOtherPerson?: boolean
   ) => Promise<void>;
   updateCreditCardDetails: (
     accountId: string,
@@ -441,6 +442,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         color: r.color,
         lastSyncedAt: r.last_synced_at ?? undefined,
         ownerName: r.owner_name ?? undefined,
+        isOtherPerson:
+          r.is_other_person !== null && r.is_other_person !== undefined
+            ? Boolean(r.is_other_person)
+            : undefined,
         creditLimit: Number(r.credit_limit || 0),
         closingDay: Number(r.closing_day || 0),
         dueDay: Number(r.due_day || 0),
@@ -628,13 +633,28 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     );
   };
 
+  const normalizeOwnerText = (text: string): string =>
+    text
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
   // Helper para identificar si una cuenta pertenece a otra persona
-  const isOtherPersonAccount = useCallback((account: BankAccount): boolean => {
-    if (!account.ownerName || !account.ownerName.trim()) return false;
-    const clean = account.ownerName.trim().toLowerCase();
-    const ownWords = ['yo', 'mío', 'mio', 'mi dinero', 'personal', 'propio', 'jeison', 'me', 'propia', 'mía', 'mia', 'mío (ahorro)', 'mio (ahorro)'];
-    return !ownWords.includes(clean);
-  }, []);
+  const isOtherPersonAccount = useCallback(
+    (account: BankAccount): boolean => {
+      if (account.isOtherPerson !== undefined) {
+        return account.isOtherPerson;
+      }
+      if (!account.ownerName || !account.ownerName.trim()) return false;
+      const clean = normalizeOwnerText(account.ownerName);
+      const ownWords = ['yo', 'mio', 'mi dinero', 'personal', 'propio', 'me', 'propia', 'mia', 'mio (ahorro)'];
+      const userClean = userProfile.name ? normalizeOwnerText(userProfile.name) : '';
+      if (userClean && clean === userClean) return false;
+      return !ownWords.includes(clean);
+    },
+    [userProfile.name]
+  );
 
   // Helper para saber si una cuenta corresponde a Ahorro Propio (solo si no está incluida en el saldo total y es savings o marcada como Ahorro)
   const isOwnSavingsAccount = useCallback(
@@ -723,11 +743,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const db = await getDb();
     const id = `acc-${Date.now()}`;
     const nextOrder = accounts.length;
+    const isOtherFlag = account.isOtherPerson ?? false;
     await db.runAsync(
       `INSERT INTO accounts (
         id, name, institution, mask, type, balance, currency, include_in_total, is_plaid_connected, color,
-        owner_name, credit_limit, closing_day, due_day, sort_order
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+        owner_name, is_other_person, credit_limit, closing_day, due_day, sort_order
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         account.name,
@@ -736,9 +757,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         account.type,
         account.balance,
         account.currency || 'USD',
-        account.includeInTotal ? 1 : 0,
+        isOtherFlag ? 0 : account.includeInTotal ? 1 : 0,
         account.color,
         account.ownerName?.trim() || null,
+        isOtherFlag ? 1 : 0,
         account.creditLimit ?? 0,
         account.closingDay ?? 0,
         account.dueDay ?? 0,
@@ -753,10 +775,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       type: account.type,
       balance: account.balance,
       currency: account.currency || 'USD',
-      includeInTotal: account.includeInTotal,
+      includeInTotal: isOtherFlag ? false : account.includeInTotal,
       isPlaidConnected: false,
       color: account.color,
       ownerName: account.ownerName?.trim() || undefined,
+      isOtherPerson: isOtherFlag,
       creditLimit: account.creditLimit ?? 0,
       closingDay: account.closingDay ?? 0,
       dueDay: account.dueDay ?? 0,
@@ -770,11 +793,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const id = `acc-usbank-${Date.now()}`;
     const nowIso = new Date().toISOString();
     const nextOrder = accounts.length;
+    const isOtherFlag = account.isOtherPerson ?? false;
     await db.runAsync(
       `INSERT INTO accounts (
         id, name, institution, mask, type, balance, currency, include_in_total, is_plaid_connected, plaid_account_id, color, last_synced_at,
-        owner_name, credit_limit, closing_day, due_day, sort_order
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        owner_name, is_other_person, credit_limit, closing_day, due_day, sort_order
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         account.name,
@@ -783,11 +807,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         account.type,
         account.balance,
         account.currency || 'USD',
-        account.includeInTotal ? 1 : 0,
+        isOtherFlag ? 0 : account.includeInTotal ? 1 : 0,
         `us_bank_${id}`,
         account.color,
         nowIso,
         account.ownerName?.trim() || null,
+        isOtherFlag ? 1 : 0,
         account.creditLimit ?? 0,
         account.closingDay ?? 0,
         account.dueDay ?? 0,
@@ -802,12 +827,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       type: account.type,
       balance: account.balance,
       currency: account.currency || 'USD',
-      includeInTotal: account.includeInTotal,
+      includeInTotal: isOtherFlag ? false : account.includeInTotal,
       isPlaidConnected: true,
       plaidAccountId: `us_bank_${id}`,
       color: account.color,
       lastSyncedAt: nowIso,
       ownerName: account.ownerName?.trim() || undefined,
+      isOtherPerson: isOtherFlag,
       creditLimit: account.creditLimit ?? 0,
       closingDay: account.closingDay ?? 0,
       dueDay: account.dueDay ?? 0,
@@ -822,21 +848,30 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     newBalance: number,
     newMask?: string,
     newOwnerName?: string,
-    newCurrency?: string
+    newCurrency?: string,
+    newIsOtherPerson?: boolean
   ) => {
     const db = await getDb();
     const cleanOwner = newOwnerName?.trim() || '';
-    const lowerOwner = cleanOwner.toLowerCase();
+    const normOwner = cleanOwner ? normalizeOwnerText(cleanOwner) : '';
     const targetAcc = accounts.find((a) => a.id === accountId);
 
+    const finalIsOtherPerson =
+      newIsOtherPerson !== undefined
+        ? newIsOtherPerson
+        : targetAcc?.isOtherPerson;
+
     let nextIncludeInTotal = targetAcc?.includeInTotal ?? true;
-    if (cleanOwner) {
-      const ownBalanceWords = ['yo', 'mío', 'mio', 'mi dinero', 'personal', 'propio', 'jeison', 'me', 'propia', 'mía', 'mia'];
-      if (ownBalanceWords.includes(lowerOwner)) {
-        // Si se marca explícitamente como "Mío" (sin "ahorro"), se suma a su saldo disponible
+    if (finalIsOtherPerson === true) {
+      nextIncludeInTotal = false;
+    } else if (finalIsOtherPerson === false) {
+      nextIncludeInTotal = normOwner.includes('ahorro') ? false : targetAcc?.includeInTotal ?? true;
+    } else if (cleanOwner) {
+      const ownBalanceWords = ['yo', 'mio', 'mi dinero', 'personal', 'propio', 'me', 'propia', 'mia'];
+      const userClean = userProfile.name ? normalizeOwnerText(userProfile.name) : '';
+      if (ownBalanceWords.includes(normOwner) || (userClean && normOwner === userClean)) {
         nextIncludeInTotal = true;
       } else {
-        // Si se marca como "Mío (Ahorro)" o dinero de otra persona, se separa del saldo diario
         nextIncludeInTotal = false;
       }
     }
@@ -844,7 +879,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const finalCurrency = newCurrency || targetAcc?.currency || 'USD';
 
     await db.runAsync(
-      `UPDATE accounts SET name = ?, balance = ?, mask = ?, owner_name = ?, include_in_total = ?, currency = ? WHERE id = ?`,
+      `UPDATE accounts SET name = ?, balance = ?, mask = ?, owner_name = ?, include_in_total = ?, currency = ?, is_other_person = ? WHERE id = ?`,
       [
         newName.trim(),
         newBalance,
@@ -852,6 +887,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         cleanOwner || null,
         nextIncludeInTotal ? 1 : 0,
         finalCurrency,
+        finalIsOtherPerson !== undefined ? (finalIsOtherPerson ? 1 : 0) : null,
         accountId,
       ]
     );
@@ -2357,8 +2393,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         `INSERT INTO accounts (
           id, name, institution, mask, type, balance, currency,
           include_in_total, is_plaid_connected, plaid_account_id, plaid_item_id, color, last_synced_at,
-          owner_name, credit_limit, closing_day, due_day
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          owner_name, is_other_person, credit_limit, closing_day, due_day
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           a.id,
           a.name,
@@ -2374,6 +2410,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           a.color,
           a.lastSyncedAt ?? null,
           a.ownerName ?? null,
+          a.isOtherPerson !== undefined ? (a.isOtherPerson ? 1 : 0) : null,
           a.creditLimit ?? 0,
           a.closingDay ?? 0,
           a.dueDay ?? 0,

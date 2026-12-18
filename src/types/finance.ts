@@ -22,6 +22,7 @@ export interface BankAccount {
   lastSyncedAt?: string;
   // Nombre del dueño o etiqueta de quién es este dinero (especialmente útil en cuentas separadas)
   ownerName?: string;
+  isOtherPerson?: boolean; // true = dinero ajeno, false = cuenta propia, undefined = legado por ownerName
   // Campos exclusivos para control de Tarjetas de Crédito en EE. UU.
   creditLimit?: number; // Límite total de la tarjeta ($ USD)
   closingDay?: number; // Día de corte (Statement Closing Date, 1-31)

@@ -137,6 +137,7 @@ export default function AccountsScreen() {
   const [usBankMask, setUsBankMask] = useState('');
   const [usBankIncludeTotal, setUsBankIncludeTotal] = useState(true);
   const [usBankOwnerName, setUsBankOwnerName] = useState('');
+  const [usBankIsOtherPerson, setUsBankIsOtherPerson] = useState(false);
   const [usBankCreditLimit, setUsBankCreditLimit] = useState('');
   const [usBankClosingDay, setUsBankClosingDay] = useState('');
   const [usBankDueDay, setUsBankDueDay] = useState('');
@@ -147,6 +148,7 @@ export default function AccountsScreen() {
   const [accountType, setAccountType] = useState<AccountType>('checking');
   const [includeInTotal, setIncludeInTotal] = useState(true);
   const [manualOwnerName, setManualOwnerName] = useState('');
+  const [manualIsOtherPerson, setManualIsOtherPerson] = useState(false);
   const [creditLimit, setCreditLimit] = useState('');
   const [closingDay, setClosingDay] = useState('');
   const [dueDay, setDueDay] = useState('');
@@ -161,6 +163,7 @@ export default function AccountsScreen() {
   const [editAccBalance, setEditAccBalance] = useState('');
   const [editAccMask, setEditAccMask] = useState('');
   const [editAccOwnerName, setEditAccOwnerName] = useState('');
+  const [editAccIsOtherPerson, setEditAccIsOtherPerson] = useState(false);
 
   const [fromAccId, setFromAccId] = useState('');
   const [toAccId, setToAccId] = useState('');
@@ -242,9 +245,10 @@ export default function AccountsScreen() {
       type: usBankAccountType,
       balance: parsedBal,
       currency: newAccCurrency || cur,
-      includeInTotal: usBankAccountType === 'credit' ? false : usBankIncludeTotal,
+      includeInTotal: usBankIsOtherPerson ? false : usBankAccountType === 'credit' ? false : usBankIncludeTotal,
       color: selectedBankTemplate.color,
-      ownerName: usBankOwnerName.trim() || undefined,
+      ownerName: usBankIsOtherPerson ? usBankOwnerName.trim() || undefined : usBankOwnerName.trim() || undefined,
+      isOtherPerson: usBankIsOtherPerson,
       creditLimit: usBankAccountType === 'credit' ? parseFloat(usBankCreditLimit) || 0 : 0,
       closingDay: usBankAccountType === 'credit' ? parseInt(usBankClosingDay, 10) || 0 : 0,
       dueDay: usBankAccountType === 'credit' ? parseInt(usBankDueDay, 10) || 0 : 0,
@@ -253,6 +257,7 @@ export default function AccountsScreen() {
     setUsBankBalance('');
     setUsBankMask('');
     setUsBankOwnerName('');
+    setUsBankIsOtherPerson(false);
     setUsBankCreditLimit('');
     setUsBankClosingDay('');
     setUsBankDueDay('');
@@ -270,9 +275,10 @@ export default function AccountsScreen() {
       type: accountType,
       balance: parsedBalance,
       currency: cur,
-      includeInTotal: accountType === 'credit' ? false : includeInTotal,
+      includeInTotal: manualIsOtherPerson ? false : accountType === 'credit' ? false : includeInTotal,
       color: accountType === 'credit' ? DEFAULT_CREDIT_COLOR : DEFAULT_ACCOUNT_COLOR,
       ownerName: manualOwnerName.trim() || undefined,
+      isOtherPerson: manualIsOtherPerson,
       creditLimit: accountType === 'credit' ? parseFloat(creditLimit) || 0 : 0,
       closingDay: accountType === 'credit' ? parseInt(closingDay, 10) || 0 : 0,
       dueDay: accountType === 'credit' ? parseInt(dueDay, 10) || 0 : 0,
@@ -282,6 +288,7 @@ export default function AccountsScreen() {
     setInstitution('');
     setBalance('');
     setManualOwnerName('');
+    setManualIsOtherPerson(false);
     setCreditLimit('');
     setClosingDay('');
     setDueDay('');
@@ -343,6 +350,7 @@ export default function AccountsScreen() {
     setEditAccBalance(String(acc.balance));
     setEditAccMask(acc.mask || '');
     setEditAccOwnerName(acc.ownerName || '');
+    setEditAccIsOtherPerson(isOtherPersonAccount(acc));
     setEditAccCurrency(acc.currency || cur);
   };
 
@@ -628,7 +636,8 @@ export default function AccountsScreen() {
                     parseFloat(editAccBalance) || 0,
                     editAccMask,
                     editAccOwnerName,
-                    editAccCurrency
+                    editAccCurrency,
+                    editAccIsOtherPerson
                   );
                   setEditingAccount(null);
                 }}
@@ -636,6 +645,21 @@ export default function AccountsScreen() {
             </Row>
           }
         >
+          <Segmented
+            options={[
+              { key: 'mine', label: 'Es mía' },
+              { key: 'other', label: 'Es de otra persona' },
+            ]}
+            value={editAccIsOtherPerson ? 'other' : 'mine'}
+            onChange={(val) => {
+              const isOther = val === 'other';
+              setEditAccIsOtherPerson(isOther);
+              if (!isOther && isOtherPersonAccount({ ...editingAccount, ownerName: editAccOwnerName, isOtherPerson: undefined })) {
+                setEditAccOwnerName('');
+              }
+            }}
+          />
+
           <ListGroup>
             <FormRow label="Nombre">
               <FormInput value={editAccName} onChangeText={setEditAccName} />
@@ -656,36 +680,43 @@ export default function AccountsScreen() {
                 onChangeText={setEditAccMask}
               />
             </FormRow>
-            <FormRow label="Dueño">
-              <FormInput
-                placeholder="Mío, Mamá, Hermano..."
-                value={editAccOwnerName}
-                onChangeText={setEditAccOwnerName}
-              />
-            </FormRow>
-            <SettingRow
-              title="Incluir en saldo disponible"
-              right={
-                <Toggle
-                  value={editingAccount.includeInTotal}
-                  onChange={() => toggleAccountIncludeInTotal(editingAccount.id)}
-                  label="Incluir en saldo disponible"
+            {editAccIsOtherPerson ? (
+              <FormRow label="Dueño">
+                <FormInput
+                  placeholder="Ej. Mamá, Leo..."
+                  value={editAccOwnerName}
+                  onChangeText={setEditAccOwnerName}
                 />
-              }
-            />
+              </FormRow>
+            ) : (
+              <SettingRow
+                title="Incluir en saldo disponible"
+                right={
+                  <Toggle
+                    value={editingAccount.includeInTotal}
+                    onChange={() => toggleAccountIncludeInTotal(editingAccount.id)}
+                    label="Incluir en saldo disponible"
+                  />
+                }
+              />
+            )}
           </ListGroup>
 
-          <FormLabel>Etiqueta rápida de dueño</FormLabel>
-          <ChipRow>
-            {OWNER_QUICK_CHIPS.map((label) => (
-              <Chip
-                key={label}
-                label={label}
-                active={editAccOwnerName === label}
-                onPress={() => setEditAccOwnerName(label)}
-              />
-            ))}
-          </ChipRow>
+          {editAccIsOtherPerson ? (
+            <>
+              <FormLabel>Etiqueta rápida de dueño</FormLabel>
+              <ChipRow>
+                {OWNER_QUICK_CHIPS.filter((l) => !l.startsWith('Mío')).map((label) => (
+                  <Chip
+                    key={label}
+                    label={label}
+                    active={editAccOwnerName === label}
+                    onPress={() => setEditAccOwnerName(label)}
+                  />
+                ))}
+              </ChipRow>
+            </>
+          ) : null}
 
           {allUserCurrencies.length > 1 ? (
             <>
@@ -864,6 +895,19 @@ export default function AccountsScreen() {
             onChange={(t) => handleSelectUSBankTemplate(selectedBankTemplate, t)}
           />
 
+          <Segmented
+            options={[
+              { key: 'mine', label: 'Es mía' },
+              { key: 'other', label: 'Es de otra persona' },
+            ]}
+            value={usBankIsOtherPerson ? 'other' : 'mine'}
+            onChange={(val) => {
+              const isOther = val === 'other';
+              setUsBankIsOtherPerson(isOther);
+              if (isOther) setUsBankIncludeTotal(false);
+            }}
+          />
+
           <ListGroup>
             <FormRow label="Nombre">
               <FormInput value={usBankCustomName} onChangeText={setUsBankCustomName} />
@@ -885,13 +929,15 @@ export default function AccountsScreen() {
                 onChangeText={setUsBankMask}
               />
             </FormRow>
-            <FormRow label="Dueño">
-              <FormInput
-                placeholder="Opcional (Mío, Mamá...)"
-                value={usBankOwnerName}
-                onChangeText={setUsBankOwnerName}
-              />
-            </FormRow>
+            {usBankIsOtherPerson ? (
+              <FormRow label="Dueño">
+                <FormInput
+                  placeholder="Ej. Mamá, Leo..."
+                  value={usBankOwnerName}
+                  onChangeText={setUsBankOwnerName}
+                />
+              </FormRow>
+            ) : null}
             {usBankAccountType === 'credit' ? (
               <>
                 <FormRow label="Límite">
@@ -919,7 +965,7 @@ export default function AccountsScreen() {
                   />
                 </FormRow>
               </>
-            ) : (
+            ) : !usBankIsOtherPerson ? (
               <SettingRow
                 title="Incluir en saldo disponible"
                 right={
@@ -930,7 +976,7 @@ export default function AccountsScreen() {
                   />
                 }
               />
-            )}
+            ) : null}
           </ListGroup>
         </BottomSheet>
       ) : null}
@@ -952,6 +998,19 @@ export default function AccountsScreen() {
             value={accountType}
             onChange={setAccountType}
           />
+          <Segmented
+            options={[
+              { key: 'mine', label: 'Es mía' },
+              { key: 'other', label: 'Es de otra persona' },
+            ]}
+            value={manualIsOtherPerson ? 'other' : 'mine'}
+            onChange={(val) => {
+              const isOther = val === 'other';
+              setManualIsOtherPerson(isOther);
+              if (isOther) setIncludeInTotal(false);
+            }}
+          />
+
           <ListGroup>
             <FormRow label="Nombre">
               <FormInput
@@ -975,13 +1034,15 @@ export default function AccountsScreen() {
                 onChangeText={setBalance}
               />
             </FormRow>
-            <FormRow label="Dueño">
-              <FormInput
-                placeholder="Opcional (Mío, Mamá...)"
-                value={manualOwnerName}
-                onChangeText={setManualOwnerName}
-              />
-            </FormRow>
+            {manualIsOtherPerson ? (
+              <FormRow label="Dueño">
+                <FormInput
+                  placeholder="Ej. Mamá, Leo..."
+                  value={manualOwnerName}
+                  onChangeText={setManualOwnerName}
+                />
+              </FormRow>
+            ) : null}
             {accountType === 'credit' ? (
               <>
                 <FormRow label="Límite">
@@ -1009,7 +1070,7 @@ export default function AccountsScreen() {
                   />
                 </FormRow>
               </>
-            ) : (
+            ) : !manualIsOtherPerson ? (
               <SettingRow
                 title="Incluir en saldo disponible"
                 right={
@@ -1020,7 +1081,7 @@ export default function AccountsScreen() {
                   />
                 }
               />
-            )}
+            ) : null}
           </ListGroup>
         </BottomSheet>
       ) : null}
