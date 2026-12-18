@@ -1006,31 +1006,51 @@ export default function DashboardScreen() {
               </TouchableOpacity>
             </View>
 
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.inputLabel}>Monto ({cur})</Text>
+            <View
+              style={{
+                backgroundColor: colors.surfaceAlt,
+                borderRadius: 20,
+                padding: 14,
+                borderWidth: 1,
+                borderColor: colors.border,
+                marginBottom: 10,
+                alignItems: 'center',
+              }}
+            >
+              <Text style={[styles.inputLabel, { marginTop: 0, marginBottom: 4 }]}>Monto ({cur})</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                <Text style={[{ fontSize: 24, color: colors.textSecondary }, MONEY_TEXT_STYLE]}>
+                  {curPrefix}
+                </Text>
                 <TextInput
-                  style={styles.input}
+                  style={[
+                    {
+                      color: colors.text,
+                      fontSize: 34,
+                      minWidth: 110,
+                      textAlign: 'center',
+                      paddingVertical: 4,
+                    },
+                    MONEY_TEXT_STYLE,
+                  ]}
                   placeholder="0.00"
-                  placeholderTextColor="#64748B"
+                  placeholderTextColor={colors.textMuted}
                   keyboardType="decimal-pad"
                   value={amount}
                   onChangeText={setAmount}
                 />
               </View>
-
-              <View style={{ flex: 1 }}>
-                <Text style={styles.inputLabel}>Comisión (Opcional $)</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="0.00 (Sin comisión)"
-                  placeholderTextColor="#64748B"
-                  keyboardType="decimal-pad"
-                  value={fee}
-                  onChangeText={setFee}
-                />
-              </View>
             </View>
+
+            <Text style={styles.inputLabel}>Comisión (Opcional)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="0.00 (Sin comisión)"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="decimal-pad"
+              value={fee}
+              onChangeText={setFee}
+            />
 
             <Text style={styles.inputLabel}>
               {txType === 'transfer'
@@ -1048,6 +1068,33 @@ export default function DashboardScreen() {
               value={description}
               onChangeText={setDescription}
             />
+
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, marginBottom: 6 }}>
+              <TouchableOpacity
+                style={[
+                  styles.chip,
+                  { flex: 1, alignItems: 'center', marginRight: 0 },
+                  txDate === today && { backgroundColor: colors.primary, borderColor: colors.primary },
+                ]}
+                onPress={() => setTxDate(today)}
+              >
+                <Text style={[styles.chipText, txDate === today && { color: colors.onPrimary, fontFamily: FONTS.bodyBold }]}>
+                  Hoy
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.chip,
+                  { flex: 1, alignItems: 'center', marginRight: 0 },
+                  txDate === yesterday && { backgroundColor: colors.primary, borderColor: colors.primary },
+                ]}
+                onPress={() => setTxDate(yesterday)}
+              >
+                <Text style={[styles.chipText, txDate === yesterday && { color: colors.onPrimary, fontFamily: FONTS.bodyBold }]}>
+                  Ayer
+                </Text>
+              </TouchableOpacity>
+            </View>
 
             <DateField
               label="Fecha del movimiento"
@@ -1094,12 +1141,50 @@ export default function DashboardScreen() {
               />
             ) : (
               <>
-                <CategorySelectorField
-                  label="Categoría"
-                  categories={categories.filter((c) => c.type === txType)}
-                  selectedId={selectedCategoryId}
-                  onSelect={setSelectedCategoryId}
-                />
+                <Text style={styles.inputLabel}>Categoría</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                  {categories
+                    .filter((c) => c.type === txType)
+                    .map((cat) => {
+                      const isSel = selectedCategoryId === cat.id;
+                      return (
+                        <TouchableOpacity
+                          key={cat.id}
+                          onPress={() => setSelectedCategoryId(cat.id)}
+                          style={{
+                            width: '31%',
+                            minHeight: 68,
+                            borderRadius: 14,
+                            padding: 8,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 4,
+                            backgroundColor: isSel ? colors.primary + '22' : colors.surfaceAlt,
+                            borderWidth: 1.5,
+                            borderColor: isSel ? colors.primary : colors.border,
+                          }}
+                        >
+                          <SmartIcon
+                            iconName={cat.icon}
+                            color={cat.color}
+                            size={18}
+                            boxSize={32}
+                          />
+                          <Text
+                            style={{
+                              color: isSel ? colors.primary : colors.text,
+                              fontSize: 11,
+                              fontFamily: isSel ? FONTS.bodyBold : FONTS.bodySemi,
+                              textAlign: 'center',
+                            }}
+                            numberOfLines={1}
+                          >
+                            {cat.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                </View>
 
                 {txType === 'expense' && (
                   <View
@@ -1107,22 +1192,20 @@ export default function DashboardScreen() {
                       flexDirection: 'row',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      backgroundColor: '#1C1917',
+                      backgroundColor: colors.surfaceAlt,
                       borderWidth: 1,
-                      borderColor: '#78350F',
-                      borderRadius: 12,
-                      paddingHorizontal: 12,
-                      paddingVertical: 8,
-                      marginTop: 10,
+                      borderColor: colors.warning + '55',
+                      borderRadius: 14,
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                      marginTop: 6,
                     }}
                   >
                     <View style={{ flex: 1, paddingRight: 10 }}>
-                      <Text style={{ color: '#FDE68A', fontSize: 13, fontWeight: '700' }}>
-                  <Text style={{ color: colors.warning, fontSize: 13, fontFamily: FONTS.bodyBold }}>
-                    Es un gasto hormiga
-                  </Text>
+                      <Text style={{ color: colors.warning, fontSize: 13, fontFamily: FONTS.bodyBold }}>
+                        Es un gasto hormiga
                       </Text>
-                      <Text style={{ color: '#A8A29E', fontSize: 11 }}>
+                      <Text style={{ color: colors.textMuted, fontSize: 11, fontFamily: FONTS.body }}>
                         Café, snack, propina, bebida o compra impulsiva pequeña
                       </Text>
                     </View>
@@ -1132,7 +1215,7 @@ export default function DashboardScreen() {
                         setIsAntExpense(val);
                         if (val) setSelectedCategoryId('cat-ant');
                       }}
-                      trackColor={{ false: '#334155', true: '#F59E0B' }}
+                      trackColor={{ false: colors.border, true: colors.warning }}
                     />
                   </View>
                 )}

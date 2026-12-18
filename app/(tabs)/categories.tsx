@@ -11,6 +11,7 @@ import {
   Alert,
   Switch,
   Image,
+  Linking,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -426,20 +427,48 @@ export default function SettingsAndCategoriesScreen() {
 
   const handleResetZero = () => {
     Alert.alert(
-      'Restablecer y Empezar de Cero ($0.00)',
-      '¿Seguro que deseas borrar todas las cuentas, préstamos, metas y movimientos de prueba? La app volverá a $0.00 y te mostrará la pantalla de bienvenida para comenzar.',
+      'Borrar todos mis datos',
+      '¿Seguro que deseas borrar todas tus cuentas, préstamos, metas, presupuestos y movimientos? La app volverá a $0.00.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
-          text: 'Sí, Empezar de Cero',
+          text: 'Continuar',
           style: 'destructive',
-          onPress: async () => {
-            await resetToZero();
-            await setHasCompletedOnboarding(false);
-            setShowOnboardingModal(true);
+          onPress: () => {
+            Alert.alert(
+              'Confirmación final',
+              'Esta acción eliminará permanentemente todos tus datos locales y mostrará la pantalla de bienvenida. ¿Confirmas?',
+              [
+                { text: 'No, conservar datos', style: 'cancel' },
+                {
+                  text: 'Sí, borrar todo',
+                  style: 'destructive',
+                  onPress: async () => {
+                    await resetToZero();
+                    await setHasCompletedOnboarding(false);
+                    setShowOnboardingModal(true);
+                  },
+                },
+              ]
+            );
           },
         },
       ]
+    );
+  };
+
+  const handleOpenPrivacyPolicy = async () => {
+    const url = 'https://jeison12312.github.io/finanzas-usa/privacidad.html';
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+        return;
+      }
+    } catch {}
+    Alert.alert(
+      'Política de privacidad',
+      'Perk Wallet guarda todos tus datos localmente en SQLite dentro de tu teléfono. El respaldo en Google Drive es opcional y solo se activa si tú lo autorizas. No vendemos ni compartimos tu información.'
     );
   };
 
@@ -637,17 +666,17 @@ export default function SettingsAndCategoriesScreen() {
 
           <View style={styles.menuDivider} />
 
-          {/* Restablecer y Empezar de Cero */}
+          {/* Borrar todos mis datos (Confirmación doble) */}
           <TouchableOpacity style={styles.menuRow} onPress={handleResetZero} activeOpacity={0.7}>
             <View style={[styles.iconPill, { backgroundColor: colors.danger + '22' }]}>
               <Ionicons name="trash-bin-outline" size={18} color={colors.danger} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.menuRowTitle, { color: colors.danger }]}>
-                Restablecer y Empezar de Cero ($0.00)
+                Borrar todos mis datos
               </Text>
               <Text style={styles.menuRowSub}>
-                Borra datos de prueba y abre la pantalla de bienvenida inicial
+                Elimina cuentas, movimientos y metas con confirmación doble
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
@@ -657,6 +686,22 @@ export default function SettingsAndCategoriesScreen() {
         {/* Grupo 4: Sesión e Info */}
         <Text style={styles.sectionHeaderTitle}>SESIÓN E INFORMACIÓN</Text>
         <View style={styles.menuBox}>
+          {/* Política de privacidad */}
+          <TouchableOpacity style={styles.menuRow} onPress={handleOpenPrivacyPolicy} activeOpacity={0.7}>
+            <View style={[styles.iconPill, { backgroundColor: colors.surfaceAlt }]}>
+              <Ionicons name="document-text-outline" size={18} color={colors.info} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuRowTitle}>Política de privacidad</Text>
+              <Text style={styles.menuRowSub}>
+                Tus datos permanecen locales en SQLite; sin venta ni terceros
+              </Text>
+            </View>
+            <Ionicons name="open-outline" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          <View style={styles.menuDivider} />
+
           {/* Cerrar / Iniciar Sesión */}
           <TouchableOpacity style={styles.menuRow} onPress={handleToggleLogout} activeOpacity={0.7}>
             <View

@@ -428,7 +428,7 @@ export default function AccountsScreen() {
                     {utilizationPct <= 30 ? '(Óptimo FICO)' : '(Alto >30%)'}
                   </Text>
                 </View>
-                <View style={styles.progressTrack}>
+                <View style={[styles.progressTrack, { position: 'relative' }]}>
                   <View
                     style={[
                       styles.progressFill,
@@ -442,6 +442,27 @@ export default function AccountsScreen() {
                             : colors.primary,
                       },
                     ]}
+                  />
+                  {/* Marcas de referencia FICO: 10% y 30% */}
+                  <View
+                    style={{
+                      position: 'absolute',
+                      left: '10%',
+                      top: 0,
+                      bottom: 0,
+                      width: 1.5,
+                      backgroundColor: colors.textMuted,
+                    }}
+                  />
+                  <View
+                    style={{
+                      position: 'absolute',
+                      left: '30%',
+                      top: 0,
+                      bottom: 0,
+                      width: 1.5,
+                      backgroundColor: colors.text,
+                    }}
                   />
                 </View>
               </>
