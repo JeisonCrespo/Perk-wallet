@@ -610,9 +610,9 @@ export function SegmentBar({ total, done }: { total: number; done: number }) {
 export function MetaRow({ left, right }: { left: React.ReactNode; right?: React.ReactNode }) {
   const { c } = useUI();
   return (
-    <View style={styles.rowBetween}>
-      <Text style={[T.caption, { color: c.textSecondary }]}>{left}</Text>
-      {right ? <Text style={[T.caption, { color: c.textSecondary }]}>{right}</Text> : null}
+    <View style={[styles.rowBetween, { gap: 8 }]}>
+      <Text style={[T.caption, { color: c.textSecondary, flex: 1 }]}>{left}</Text>
+      {right ? <Text style={[T.caption, { color: c.textSecondary, flexShrink: 0 }]}>{right}</Text> : null}
     </View>
   );
 }

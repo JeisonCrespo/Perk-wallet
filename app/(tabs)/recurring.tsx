@@ -61,6 +61,7 @@ import {
   FormRow,
   IconButton,
   IconTile,
+  LinkText,
   ListGroup,
   ListRow,
   MetaRow,
@@ -77,10 +78,11 @@ import {
   Stack,
   StatRow,
   StatTile,
+  Strong,
   Toggle,
 } from '../../src/ui/components';
 import { BottomSheet, FormLabel, InstallmentCard } from '../../src/ui/blocks';
-import { EmptyState, GoalCard, usePrivacy } from '../../src/ui/features';
+import { ActionList, EmptyState, GoalCard, usePrivacy } from '../../src/ui/features';
 import { useUndo } from '../../src/context/UndoContext';
 import { hapticSuccess } from '../../src/utils/haptics';
 import { computeGoalMetrics } from '../../src/utils/goalMetrics';
@@ -329,6 +331,7 @@ export default function ControlScreen() {
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [editingGoal, setEditingGoal] = useState<SavingsGoal | null>(null);
   const [selectedGoalMenu, setSelectedGoalMenu] = useState<SavingsGoal | null>(null);
+  const [selectedLoanMenu, setSelectedLoanMenu] = useState<LoanRecord | null>(null);
   const [goalTitle, setGoalTitle] = useState('');
   const [goalTarget, setGoalTarget] = useState('');
   const [goalSaved, setGoalSaved] = useState('');
@@ -774,7 +777,6 @@ export default function ControlScreen() {
                 <StatTile
                   label="Tu parte"
                   value={mask(formatMoneyWhole(sharedStats.myTotalRealCost, cur))}
-                  valueColor={c.info}
                 />
                 <StatTile
                   label="Por cobrar"
@@ -835,28 +837,27 @@ export default function ControlScreen() {
                       />
 
                       {isShared ? (
-                        <Card alt padding={12} style={{ gap: 8 }}>
-                          <Row between>
-                            <Text style={[T.captionStrong, { color: c.text }]}>
-                              Compartida ({peopleCount} personas) · Tu parte {mask(formatMoney(myShare, cur))}
-                            </Text>
-                            <Badge
-                              label={
-                                item.reimbursedThisCycle
-                                  ? 'Pagaron'
-                                  : mask(`+${formatMoney(othersOweMe, cur)}`)
-                              }
-                              tone={item.reimbursedThisCycle ? 'primary' : 'warning'}
-                            />
-                          </Row>
-                          <Button
-                            label={
-                              item.reimbursedThisCycle ? 'Reembolso recibido' : 'Marcar cobrado'
+                        <Stack gap={6}>
+                          <MetaRow
+                            left={`Compartida con ${peopleCount} · tu parte ${mask(formatMoney(myShare, cur))}`}
+                            right={
+                              item.reimbursedThisCycle ? (
+                                <Strong color={c.primary}>Cobrado</Strong>
+                              ) : (
+                                <>
+                                  Te deben{' '}
+                                  <Strong num color={c.primary}>
+                                    {mask(formatMoney(othersOweMe, cur))}
+                                  </Strong>
+                                </>
+                              )
                             }
-                            variant="secondary"
+                          />
+                          <LinkText
+                            label={item.reimbursedThisCycle ? 'Reembolso recibido' : 'Marcar cobrado'}
                             onPress={() => toggleRecurringReimbursed(item.id)}
                           />
-                        </Card>
+                        </Stack>
                       ) : null}
 
                       <Row gap={S.tileGap}>
@@ -978,24 +979,22 @@ export default function ControlScreen() {
         {/* PESTAÑA 3: PRÉSTAMOS */}
         {subTab === 'loans' ? (
           <>
-            <Section header={<Overline>Préstamos</Overline>}>
-              <StatRow>
-                <StatTile
-                  large
-                  label="Me deben"
-                  value={mask(formatMoneyWhole(totalOwedToMe, cur))}
-                  valueColor={c.primary}
-                  hint={pluralCount(owedToMeList.length, 'persona', 'personas', 'Nadie')}
-                />
-                <StatTile
-                  large
-                  label="Yo debo"
-                  value={mask(formatMoneyWhole(totalIOwe, cur))}
-                  valueColor={c.danger}
-                  hint={pluralCount(iOweList.length, 'persona', 'personas', 'Nadie')}
-                />
-              </StatRow>
-            </Section>
+            <StatRow>
+              <StatTile
+                large
+                label="Me deben"
+                value={mask(formatMoneyWhole(totalOwedToMe, cur))}
+                valueColor={c.primary}
+                hint={pluralCount(owedToMeList.length, 'persona', 'personas', 'Nadie')}
+              />
+              <StatTile
+                large
+                label="Yo debo"
+                value={mask(formatMoneyWhole(totalIOwe, cur))}
+                valueColor={c.danger}
+                hint={pluralCount(iOweList.length, 'persona', 'personas', 'Nadie')}
+              />
+            </StatRow>
 
             <Section
               header={
@@ -1047,7 +1046,7 @@ export default function ControlScreen() {
                       <Row gap={S.tileGap}>
                         {!loan.isSettled ? (
                           <Button
-                            label={isLent ? 'Registrar cobro' : 'Registrar abono'}
+                            label={isLent ? 'Registrar cobro' : 'Registrar pago'}
                             flex
                             onPress={() => {
                               setPayingLoanId(loan.id);
@@ -1058,19 +1057,10 @@ export default function ControlScreen() {
                           />
                         ) : null}
                         <IconButton
-                          icon={Edit3}
-                          label="Editar préstamo"
+                          icon={Ellipsis}
+                          label="Más opciones"
                           variant="alt"
-                          onPress={() => openEditLoanModal(loan)}
-                        />
-                        <IconButton
-                          icon={Trash2}
-                          label="Eliminar préstamo"
-                          variant="alt"
-                          onPress={async () => {
-                            const undoFn = await deleteLoanRecord(loan.id);
-                            if (undoFn) showUndo('Préstamo eliminado', undoFn);
-                          }}
+                          onPress={() => setSelectedLoanMenu(loan)}
                         />
                       </Row>
                     </Card>
@@ -1858,6 +1848,40 @@ export default function ControlScreen() {
               </Pressable>
             ))}
           </ChipRow>
+        </BottomSheet>
+      ) : null}
+
+      {/* Hoja inferior: Acciones de Préstamo */}
+      {selectedLoanMenu ? (
+        <BottomSheet
+          visible={selectedLoanMenu !== null}
+          title={selectedLoanMenu.personName}
+          onClose={() => setSelectedLoanMenu(null)}
+        >
+          <ActionList
+            items={[
+              {
+                icon: Edit3,
+                label: 'Editar',
+                onPress: () => {
+                  const l = selectedLoanMenu;
+                  setSelectedLoanMenu(null);
+                  openEditLoanModal(l);
+                },
+              },
+              {
+                icon: Trash2,
+                label: 'Eliminar',
+                danger: true,
+                onPress: async () => {
+                  const lid = selectedLoanMenu.id;
+                  setSelectedLoanMenu(null);
+                  const undoFn = await deleteLoanRecord(lid);
+                  if (undoFn) showUndo('Préstamo eliminado', undoFn);
+                },
+              },
+            ]}
+          />
         </BottomSheet>
       ) : null}
 

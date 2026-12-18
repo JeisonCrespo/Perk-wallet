@@ -286,13 +286,19 @@ export function GoalCard({
           {!status || status === 'on_track' ? <Text style={{ fontFamily: F.num, fontSize: 15, color }}>{Math.round(ratio * 100)}%</Text> : null}
         </View>
         <ProgressBar value={ratio} color={color} />
-        {perWeek && dueDate && status !== 'done' ? (
+        {status !== 'done' ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <Text style={[T.caption, { color: c.textSecondary, flex: 1 }]}>
-              Ahorra <Strong num>{perWeek} por semana</Strong> para llegar el <Strong>{dueDate}</Strong>
+              {perWeek && dueDate ? (
+                <>
+                  Ahorra <Strong num>{perWeek} por semana</Strong> para llegar el <Strong>{dueDate}</Strong>
+                </>
+              ) : (
+                'Sin fecha límite'
+              )}
             </Text>
             {onAdd ? (
-              <Pressable onPress={onAdd} hitSlop={8} accessibilityRole="button">
+              <Pressable onPress={onAdd} hitSlop={8} accessibilityRole="button" style={{ flexShrink: 0 }}>
                 <Text style={[T.link, { color: c.primary }]}>Abonar</Text>
               </Pressable>
             ) : null}
