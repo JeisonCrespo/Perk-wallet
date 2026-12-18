@@ -211,9 +211,11 @@ interface FinanceContextType {
   // Perfil de Usuario, Seguridad y Onboarding
   userProfile: UserProfile;
   securitySettings: SecuritySettings;
+  biometricUnlock: boolean;
   hasCompletedOnboarding: boolean;
   updateUserProfile: (profile: Partial<UserProfile>) => Promise<void>;
   updateSecuritySettings: (settings: Partial<SecuritySettings>) => Promise<void>;
+  setBiometricUnlock: (enabled: boolean) => Promise<void>;
   setHasCompletedOnboarding: (completed: boolean) => Promise<void>;
   loginUser: (name: string, email: string) => Promise<void>;
   logoutUser: () => Promise<void>;
@@ -268,6 +270,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [hideSavings, setHideSavings] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile>(DEFAULT_USER_PROFILE);
   const [securitySettings, setSecuritySettings] = useState<SecuritySettings>(DEFAULT_SECURITY_SETTINGS);
+  const [biometricUnlock, setBiometricUnlockState] = useState(false);
   const [hasCompletedOnboarding, setHasCompletedOnboardingState] = useState(true);
 
   const refreshAll = useCallback(async () => {
@@ -331,6 +334,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         try {
           setSecuritySettings(JSON.parse(securityRaw));
         } catch {}
+      }
+
+      const bioRaw = settingsMap.get('biometric_unlock');
+      if (bioRaw !== undefined) {
+        setBiometricUnlockState(bioRaw === '1');
       }
 
       const onboardingRaw = settingsMap.get('has_completed_onboarding');
@@ -1014,6 +1022,15 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     await db.runAsync(
       "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('security_settings', ?)",
       [JSON.stringify(next)]
+    );
+  };
+
+  const setBiometricUnlock = async (enabled: boolean) => {
+    setBiometricUnlockState(enabled);
+    const db = await getDb();
+    await db.runAsync(
+      "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('biometric_unlock', ?)",
+      [enabled ? '1' : '0']
     );
   };
 
@@ -2355,9 +2372,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       getCategoryBreakdown,
       userProfile,
       securitySettings,
+      biometricUnlock,
       hasCompletedOnboarding,
       updateUserProfile,
       updateSecuritySettings,
+      setBiometricUnlock,
       setHasCompletedOnboarding,
       loginUser,
       logoutUser,
@@ -2397,6 +2416,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       isOwnSavingsAccount,
       userProfile,
       securitySettings,
+      biometricUnlock,
       hasCompletedOnboarding,
       isDriveConnected,
       driveEmail,

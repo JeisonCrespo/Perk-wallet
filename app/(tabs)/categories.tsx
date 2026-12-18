@@ -1,10 +1,11 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Share, Text } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as ImagePicker from 'expo-image-picker';
+import * as LocalAuthentication from 'expo-local-authentication';
 import {
   ArrowUpRight,
   Bell,
@@ -13,6 +14,7 @@ import {
   CircleDollarSign,
   Cloud,
   Edit3,
+  Fingerprint,
   Lock,
   LogIn,
   LogOut,
@@ -94,6 +96,8 @@ export default function SettingsAndCategoriesScreen() {
     updateUserProfile,
     securitySettings,
     updateSecuritySettings,
+    biometricUnlock,
+    setBiometricUnlock,
     logoutUser,
     loginUser,
   } = useFinance();
@@ -151,6 +155,23 @@ export default function SettingsAndCategoriesScreen() {
 
   const [loginNameInput, setLoginNameInput] = useState('');
   const [loginEmailInput, setLoginEmailInput] = useState('');
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const hasHw = await LocalAuthentication.hasHardwareAsync();
+        const enrolled = hasHw ? await LocalAuthentication.isEnrolledAsync() : false;
+        if (active) setBiometricAvailable(hasHw && enrolled);
+      } catch {
+        if (active) setBiometricAvailable(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filteredCategories = categories.filter((cat) => cat.type === tabType);
   const filteredIcons = GENERAL_ICONS.filter(
@@ -562,6 +583,19 @@ export default function SettingsAndCategoriesScreen() {
               }
               onPress={handleOpenSecurity}
             />
+            {biometricAvailable ? (
+              <SettingRow
+                icon={Fingerprint}
+                title="Desbloquear con huella"
+                right={
+                  <Toggle
+                    value={biometricUnlock}
+                    onChange={setBiometricUnlock}
+                    label="Desbloquear con huella"
+                  />
+                }
+              />
+            ) : null}
             <SettingRow
               icon={Cloud}
               tone="info"
