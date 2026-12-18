@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { Alert, Linking, Pressable, ScrollView, Share, Text } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -15,8 +15,6 @@ import {
   FileDown,
   Fingerprint,
   Lock,
-  LogIn,
-  LogOut,
   Moon,
   Plus,
   RotateCcw,
@@ -36,6 +34,7 @@ import { ProfileModal } from '../../src/components/ProfileModal';
 import { hapticSuccess } from '../../src/utils/haptics';
 import { CurrencyOption, POPULAR_CURRENCIES } from '../../src/constants/currencies';
 import { CATEGORY_COLOR_PALETTE } from '../../src/constants/palette';
+import { formatRelativeBackup, formatTime12h } from '../../src/utils/formatters';
 import { useTheme } from '../../src/context/ThemeContext';
 import { R, S, T, useUI } from '../../src/ui/theme';
 import {
@@ -67,10 +66,10 @@ import {
 import { BottomSheet, FormLabel } from '../../src/ui/blocks';
 
 const RECOMMENDED_REMINDER_HOURS = [
-  { label: '09:00 AM (Mañana)', hour: 9, minute: 0, text: '09:00' },
-  { label: '02:00 PM (Almuerzo)', hour: 14, minute: 0, text: '14:00' },
-  { label: '08:00 PM (Recomendada)', hour: 20, minute: 0, text: '20:00' },
-  { label: '10:00 PM (Noche)', hour: 22, minute: 0, text: '22:00' },
+  { label: '9:00 a. m. (Mañana)', hour: 9, minute: 0, text: '09:00' },
+  { label: '2:00 p. m. (Almuerzo)', hour: 14, minute: 0, text: '14:00' },
+  { label: '8:00 p. m. (Recomendada)', hour: 20, minute: 0, text: '20:00' },
+  { label: '10:00 p. m. (Noche)', hour: 22, minute: 0, text: '22:00' },
 ];
 
 export default function SettingsAndCategoriesScreen() {
@@ -206,6 +205,9 @@ export default function SettingsAndCategoriesScreen() {
       pinCode: pinEnabled ? pinInput : '',
       requirePinOnOpen: pinEnabled ? requirePinOnOpen : false,
     });
+    if (!pinEnabled && biometricUnlock) {
+      await setBiometricUnlock(false);
+    }
     setShowSecurityModal(false);
     Alert.alert('Seguridad actualizada', 'Tus preferencias de PIN han sido guardadas.');
   };
@@ -327,7 +329,7 @@ export default function SettingsAndCategoriesScreen() {
     await scheduleDailyExpenseReminder(h, m);
     await updateUserProfile({ dailyReminderEnabled: true, dailyReminderTime: timeStr });
     setShowDailyReminderModal(false);
-    Alert.alert('Hora guardada', `Recordatorio diario programado a las ${timeStr}.`);
+    Alert.alert('Hora guardada', `Recordatorio diario programado a las ${formatTime12h(timeStr)}.`);
   };
 
   const handleSaveCustomReminder = async () => {
@@ -495,7 +497,7 @@ export default function SettingsAndCategoriesScreen() {
               title="Recordatorio diario"
               subtitle={
                 reminderEnabled
-                  ? `Todos los días a las ${reminderTime}`
+                  ? `Todos los días a las ${formatTime12h(reminderTime)}`
                   : 'Desactivado · toca para configurar'
               }
               right={
@@ -533,17 +535,27 @@ export default function SettingsAndCategoriesScreen() {
               onPress={handleOpenSecurity}
             />
             {biometricAvailable ? (
-              <SettingRow
-                icon={Fingerprint}
-                title="Desbloquear con huella"
-                right={
-                  <Toggle
-                    value={biometricUnlock}
-                    onChange={setBiometricUnlock}
-                    label="Desbloquear con huella"
-                  />
-                }
-              />
+              <View style={{ opacity: securitySettings.pinEnabled ? 1 : 0.5 }}>
+                <SettingRow
+                  icon={Fingerprint}
+                  title="Desbloquear con huella"
+                  subtitle={
+                    securitySettings.pinEnabled
+                      ? 'Si falla, se pide el PIN'
+                      : 'Primero activa el PIN'
+                  }
+                  right={
+                    <Toggle
+                      value={securitySettings.pinEnabled ? biometricUnlock : false}
+                      onChange={(val) => {
+                        if (!securitySettings.pinEnabled) return;
+                        setBiometricUnlock(val);
+                      }}
+                      label="Desbloquear con huella"
+                    />
+                  }
+                />
+              </View>
             ) : null}
             <SettingRow
               icon={Cloud}
@@ -552,7 +564,7 @@ export default function SettingsAndCategoriesScreen() {
               subtitle={
                 isDriveConnected
                   ? lastDriveBackupAt
-                    ? `Conectado · último respaldo ${lastDriveBackupAt}`
+                    ? `Conectado · último respaldo ${formatRelativeBackup(lastDriveBackupAt)}`
                     : `Conectado (${driveEmail || userProfile.email})`
                   : 'Desconectado · toca para gestionar'
               }
@@ -563,7 +575,7 @@ export default function SettingsAndCategoriesScreen() {
             <SettingRow
               icon={FileDown}
               title="Exportar movimientos"
-              subtitle="Descarga tus movimientos en CSV para Excel o Sheets"
+              subtitle="Archivo CSV para Excel"
               chevron
               onPress={() => setShowExportCsvModal(true)}
             />
@@ -584,25 +596,32 @@ export default function SettingsAndCategoriesScreen() {
               onPress={handleOpenPrivacyPolicy}
             />
             <SettingRow title="Borrar todos mis datos" danger onPress={handleResetZero} />
-            <SettingRow
-              icon={userProfile.isLogged ? LogOut : LogIn}
-              tone={userProfile.isLogged ? 'danger' : 'primary'}
-              title={userProfile.isLogged ? 'Cerrar sesión' : 'Iniciar sesión / Sincronizar'}
-              onPress={handleToggleLogout}
-            />
-            {__DEV__ ? (
+          </ListGroup>
+        </Section>
+
+        <ListGroup>
+          <SettingRow
+            title={userProfile.isLogged ? 'Cerrar sesión' : 'Iniciar sesión / Sincronizar'}
+            danger={userProfile.isLogged}
+            onPress={handleToggleLogout}
+          />
+        </ListGroup>
+
+        {__DEV__ ? (
+          <Section header={<Overline>Desarrollo</Overline>}>
+            <ListGroup>
               <SettingRow
                 title="Ver diseño de referencia"
                 chevron
                 onPress={() => router.push('/diseno')}
               />
-            ) : null}
-          </ListGroup>
+            </ListGroup>
+          </Section>
+        ) : null}
 
-          <Text style={[T.caption, { color: c.textMuted, textAlign: 'center', marginTop: 4 }]}>
-            Tus datos se guardan solo en este teléfono.{'\n'}Perk Wallet · versión 1.1.0
-          </Text>
-        </Section>
+        <Text style={[T.caption, { color: c.textMuted, textAlign: 'center', marginTop: 4 }]}>
+          Tus datos se guardan solo en este teléfono.{'\n'}Perk Wallet · versión 1.1.0
+        </Text>
       </Screen>
 
       {/* Hoja inferior: Editar Perfil */}
