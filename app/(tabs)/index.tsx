@@ -1023,20 +1023,27 @@ export default function DashboardScreen() {
 
           <ListGroup>
             <FormRow label={txType === 'transfer' ? 'Origen' : 'Cuenta'}>
-              <Pressable
-                onPress={() => {}}
-                style={{ flexDirection: 'row', alignItems: 'center' }}
-              >
-                <Text style={[T.rowTitle, { flex: 1, color: c.text }]} numberOfLines={1}>
-                  {selectedAccountObj?.name || 'Seleccionar cuenta'}
-                </Text>
-              </Pressable>
+              <AccountSelectorField
+                bare
+                accounts={sortedAccountsForSelection}
+                selectedId={selectedAccountId}
+                onSelect={setSelectedAccountId}
+                currency={cur}
+                isOtherPersonAccount={isOtherPersonAccount}
+                isOwnSavingsAccount={isOwnSavingsAccount}
+              />
             </FormRow>
             {txType === 'transfer' ? (
               <FormRow label="Destino">
-                <Text style={[T.rowTitle, { color: c.text }]} numberOfLines={1}>
-                  {selectedToAccountObj?.name || 'Seleccionar destino'}
-                </Text>
+                <AccountSelectorField
+                  bare
+                  accounts={sortedAccountsForSelection}
+                  selectedId={toAccountId}
+                  onSelect={setToAccountId}
+                  currency={cur}
+                  isOtherPersonAccount={isOtherPersonAccount}
+                  isOwnSavingsAccount={isOwnSavingsAccount}
+                />
               </FormRow>
             ) : null}
             <FormRow label="Nota">
@@ -1059,28 +1066,6 @@ export default function DashboardScreen() {
               </Row>
             </FormRow>
           </ListGroup>
-
-          <AccountSelectorField
-            label={txType === 'transfer' ? 'Cambiar cuenta origen' : 'Cambiar cuenta / billetera'}
-            accounts={sortedAccountsForSelection}
-            selectedId={selectedAccountId}
-            onSelect={setSelectedAccountId}
-            currency={cur}
-            isOtherPersonAccount={isOtherPersonAccount}
-            isOwnSavingsAccount={isOwnSavingsAccount}
-          />
-
-          {txType === 'transfer' ? (
-            <AccountSelectorField
-              label="Cambiar cuenta destino"
-              accounts={sortedAccountsForSelection}
-              selectedId={toAccountId}
-              onSelect={setToAccountId}
-              currency={cur}
-              isOtherPersonAccount={isOtherPersonAccount}
-              isOwnSavingsAccount={isOwnSavingsAccount}
-            />
-          ) : null}
 
           {txType === 'expense' ? (
             <ListGroup>
@@ -1241,31 +1226,36 @@ export default function DashboardScreen() {
             <FormRow label="Nota">
               <FormInput value={editTxDesc} onChangeText={setEditTxDesc} />
             </FormRow>
+            <FormRow label="Fecha">
+              <DateField bare value={editTxDate} onChange={setEditTxDate} title="Fecha del movimiento" />
+            </FormRow>
+            <FormRow label={editTxType === 'transfer' ? 'Origen' : 'Cuenta'}>
+              <AccountSelectorField
+                bare
+                accounts={sortedAccountsForSelection}
+                selectedId={editTxAccId}
+                onSelect={setEditTxAccId}
+                currency={cur}
+                isOtherPersonAccount={isOtherPersonAccount}
+                isOwnSavingsAccount={isOwnSavingsAccount}
+              />
+            </FormRow>
+            {editTxType === 'transfer' ? (
+              <FormRow label="Destino">
+                <AccountSelectorField
+                  bare
+                  accounts={sortedAccountsForSelection}
+                  selectedId={editTxToAccId}
+                  onSelect={setEditTxToAccId}
+                  currency={cur}
+                  isOtherPersonAccount={isOtherPersonAccount}
+                  isOwnSavingsAccount={isOwnSavingsAccount}
+                />
+              </FormRow>
+            ) : null}
           </ListGroup>
 
-          <DateField label="Fecha de la transacción" value={editTxDate} onChange={setEditTxDate} />
-
-          <AccountSelectorField
-            label={editTxType === 'transfer' ? 'Cuenta origen' : 'Billetera / Cuenta'}
-            accounts={sortedAccountsForSelection}
-            selectedId={editTxAccId}
-            onSelect={setEditTxAccId}
-            currency={cur}
-            isOtherPersonAccount={isOtherPersonAccount}
-            isOwnSavingsAccount={isOwnSavingsAccount}
-          />
-
-          {editTxType === 'transfer' ? (
-            <AccountSelectorField
-              label="Cuenta destino"
-              accounts={sortedAccountsForSelection}
-              selectedId={editTxToAccId}
-              onSelect={setEditTxToAccId}
-              currency={cur}
-              isOtherPersonAccount={isOtherPersonAccount}
-              isOwnSavingsAccount={isOwnSavingsAccount}
-            />
-          ) : (
+          {editTxType === 'transfer' ? null : (
             <>
               <CategorySelectorField
                 label="Categoría"

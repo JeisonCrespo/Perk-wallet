@@ -16,7 +16,7 @@ import { formatMoney } from '../constants/currencies';
 import { usePrivacy } from '../ui/features';
 
 interface AccountSelectorFieldProps {
-  label: string;
+  label?: string;
   accounts: BankAccount[];
   selectedId: string;
   onSelect: (accountId: string) => void;
@@ -26,6 +26,7 @@ interface AccountSelectorFieldProps {
   isOwnSavingsAccount?: (acc: BankAccount) => boolean;
   allowEmpty?: boolean;
   emptyLabel?: string;
+  bare?: boolean;
 }
 
 export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
@@ -34,11 +35,12 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
   selectedId,
   onSelect,
   currency = 'USD',
-  placeholder = 'Selecciona una cuenta...',
+  placeholder = 'Seleccionar cuenta',
   isOtherPersonAccount,
   isOwnSavingsAccount,
   allowEmpty = false,
-  emptyLabel = 'Sin cuenta asignada',
+  emptyLabel = 'Sin cuenta',
+  bare = false,
 }) => {
   const { colors } = useTheme();
   const { mask } = usePrivacy();
@@ -133,36 +135,53 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
     );
   };
 
+  const triggerContent = (
+    <>
+      {selectedAccount ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
+          <View style={[styles.miniDot, { backgroundColor: selectedAccount.color }]} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.triggerText, { color: colors.text }]} numberOfLines={1}>
+              {selectedAccount.name}
+            </Text>
+            <Text style={[styles.rowSub, { color: colors.textMuted }]} numberOfLines={1}>
+              {mask(formatMoney(selectedAccount.balance, selectedAccount.currency || currency, true))}
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <Text style={[styles.triggerText, { color: colors.textMuted, flex: 1 }]} numberOfLines={1}>
+          {allowEmpty ? emptyLabel : placeholder}
+        </Text>
+      )}
+      <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+    </>
+  );
+
   return (
-    <View style={{ marginBottom: 4 }}>
-      <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{label}</Text>
+    <View style={bare ? undefined : { marginBottom: 4 }}>
+      {!bare && label ? (
+        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{label}</Text>
+      ) : null}
       <TouchableOpacity
-        style={[
-          styles.triggerBox,
-          {
-            backgroundColor: colors.surfaceAlt,
-            borderColor: colors.border,
-          },
-        ]}
+        style={
+          bare
+            ? { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingVertical: 6, gap: 8 }
+            : [
+                styles.triggerBox,
+                {
+                  backgroundColor: colors.surfaceAlt,
+                  borderColor: colors.border,
+                },
+              ]
+        }
         activeOpacity={0.75}
         onPress={() => {
           setSearch('');
           setVisible(true);
         }}
       >
-        {selectedAccount ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
-            <View style={[styles.miniDot, { backgroundColor: selectedAccount.color }]} />
-            <Text style={[styles.triggerText, { color: colors.text }]} numberOfLines={1}>
-              {selectedAccount.name} · {mask(formatMoney(selectedAccount.balance, selectedAccount.currency || currency, true))}
-            </Text>
-          </View>
-        ) : (
-          <Text style={[styles.triggerText, { color: colors.textMuted }]} numberOfLines={1}>
-            {allowEmpty ? emptyLabel : placeholder}
-          </Text>
-        )}
-        <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+        {triggerContent}
       </TouchableOpacity>
 
       <KeyboardSafeModal visible={visible} animationType="slide" onClose={() => setVisible(false)}>

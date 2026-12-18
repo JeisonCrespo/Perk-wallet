@@ -1257,7 +1257,12 @@ export function ColorSwatchRow({
 }) {
   const { c } = useUI();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ marginHorizontal: -S.screenX, flexGrow: 0 }}
+      contentContainerStyle={{ gap: 8, paddingHorizontal: S.screenX }}
+    >
       {palette.map((col) => {
         const active = selected === col;
         return (

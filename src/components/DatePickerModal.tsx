@@ -391,6 +391,7 @@ export interface DateFieldProps {
   onChange: (date: string) => void;
   title?: string;
   placeholder?: string;
+  bare?: boolean;
 }
 
 export const DateField: React.FC<DateFieldProps> = ({
@@ -398,10 +399,42 @@ export const DateField: React.FC<DateFieldProps> = ({
   value,
   onChange,
   title,
-  placeholder = 'Toca para elegir fecha...',
+  placeholder = 'Opcional',
+  bare = false,
 }) => {
   const { colors, isDark } = useTheme();
   const [modalVisible, setModalVisible] = useState(false);
+
+  if (bare) {
+    return (
+      <>
+        <TouchableOpacity
+          onPress={() => setModalVisible(true)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="calendar-outline" size={16} color={colors.textMuted} />
+          <Text
+            style={[
+              styles.fieldText,
+              { flex: 1, color: value ? colors.text : colors.textMuted },
+            ]}
+            numberOfLines={1}
+          >
+            {value ? formatDateToSpanish(value) : placeholder}
+          </Text>
+          <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+        <DatePickerModal
+          visible={modalVisible}
+          onClose={() => setModalVisible(false)}
+          date={value}
+          onSelectDate={onChange}
+          title={title || label || 'Seleccionar fecha'}
+        />
+      </>
+    );
+  }
 
   return (
     <View style={{ marginBottom: 12 }}>

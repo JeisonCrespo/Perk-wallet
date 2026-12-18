@@ -4,15 +4,25 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   Bell,
+  Car,
   Check,
   Clock,
   Edit3,
   Ellipsis,
+  Gift,
+  GraduationCap,
+  Heart,
+  Home,
+  Laptop,
   Layers,
+  PiggyBank,
+  Plane,
   Plus,
+  ShieldCheck,
   Target,
   Trash2,
   Users,
+  type LucideIcon,
 } from 'lucide-react-native';
 import { useFinance } from '../../src/context/FinanceContext';
 import {
@@ -76,6 +86,19 @@ import { hapticSuccess } from '../../src/utils/haptics';
 import { computeGoalMetrics } from '../../src/utils/goalMetrics';
 
 type ControlSubTab = 'recurring' | 'debts' | 'loans' | 'goals';
+
+const GOAL_ICONS: { key: string; label: string; Icon: LucideIcon }[] = [
+  { key: 'flag-outline', label: 'Meta', Icon: Target },
+  { key: 'airplane-outline', label: 'Viaje', Icon: Plane },
+  { key: 'car-outline', label: 'Auto', Icon: Car },
+  { key: 'home-outline', label: 'Casa', Icon: Home },
+  { key: 'school-outline', label: 'Estudios', Icon: GraduationCap },
+  { key: 'gift-outline', label: 'Regalo', Icon: Gift },
+  { key: 'shield-checkmark-outline', label: 'Emergencia', Icon: ShieldCheck },
+  { key: 'mci:piggy-bank-outline', label: 'Ahorro', Icon: PiggyBank },
+  { key: 'heart-outline', label: 'Salud', Icon: Heart },
+  { key: 'laptop-outline', label: 'Equipo', Icon: Laptop },
+];
 
 export const calculateProjectedDates = (
   firstDateStr: string,
@@ -500,16 +523,21 @@ export default function ControlScreen() {
 
   const handleSaveInstallmentDebt = async () => {
     const orig = parseFloat(debtTotalAmount);
-    const rem = parseFloat(debtRemaining !== '' ? debtRemaining : debtTotalAmount);
     const minP = parseFloat(debtMinPayment) || 0;
     const apr = parseFloat(debtInterestApr) || 0;
-    const totInst = parseInt(debtInstTotal, 10) || 4;
-    const paidInst = parseInt(debtInstPaid, 10) || 0;
+    const totInst = Math.max(1, parseInt(debtInstTotal, 10) || 4);
+    const paidInst = Math.max(0, parseInt(debtInstPaid, 10) || 0);
+    const fallbackRem = parseFloat(debtRemaining);
+    const finalTotal = !isNaN(orig) && orig > 0 ? orig : !isNaN(fallbackRem) && fallbackRem > 0 ? fallbackRem : 0;
 
-    if (!debtTitle.trim() || isNaN(rem) || rem < 0) {
-      Alert.alert('Datos incompletos', 'Ingresa el nombre y el saldo pendiente.');
+    if (!debtTitle.trim() || finalTotal <= 0) {
+      Alert.alert('Datos incompletos', 'Ingresa el nombre y el total de la compra.');
       return;
     }
+
+    const finalMinPayment =
+      minP > 0 ? minP : Number((finalTotal / totInst).toFixed(2));
+    const rem = Math.max(0, Number((finalTotal - finalMinPayment * paidInst).toFixed(2)));
 
     const freqLabel =
       debtFrequency === 'monthly'
@@ -518,9 +546,6 @@ export default function ControlScreen() {
         ? 'Cada 2 Semanas'
         : 'Semanal';
     const autoDueDates = debtDueDates.trim() || `${freqLabel} (Próx: ${debtFirstDueDate})`;
-    const finalTotal = !isNaN(orig) && orig >= rem ? orig : rem;
-    const finalMinPayment =
-      minP > 0 ? minP : Number((rem / Math.max(1, totInst - paidInst)).toFixed(2));
 
     if (editingDebt) {
       await updateInstallmentDebt(editingDebt.id, {
@@ -1384,11 +1409,21 @@ export default function ControlScreen() {
             ))}
           </ChipRow>
 
-          <DateField
-            label="Próximo vencimiento"
-            value={nextDueDate}
-            onChange={setNextDueDate}
-          />
+          <ListGroup>
+            <FormRow label="Fecha">
+              <DateField bare value={nextDueDate} onChange={setNextDueDate} title="Próximo vencimiento" />
+            </FormRow>
+            <FormRow label="Cuenta">
+              <AccountSelectorField
+                bare
+                accounts={sortedAccounts}
+                selectedId={selectedAccountId}
+                onSelect={setSelectedAccountId}
+                currency={cur}
+                isOtherPersonAccount={isOtherPersonAccount}
+              />
+            </FormRow>
+          </ListGroup>
 
           <FormLabel>Recordatorio antes del vencimiento</FormLabel>
           <ChipRow>
@@ -1401,15 +1436,6 @@ export default function ControlScreen() {
               />
             ))}
           </ChipRow>
-
-          <AccountSelectorField
-            label="Cuenta asociada"
-            accounts={sortedAccounts}
-            selectedId={selectedAccountId}
-            onSelect={setSelectedAccountId}
-            currency={cur}
-            isOtherPersonAccount={isOtherPersonAccount}
-          />
 
           <CategorySelectorField
             label="Categoría"
@@ -1489,17 +1515,9 @@ export default function ControlScreen() {
                 onChangeText={setDebtTitle}
               />
             </FormRow>
-            <FormRow label="Pendiente">
+            <FormRow label="Total">
               <FormInput
                 placeholder="0.00"
-                keyboardType="decimal-pad"
-                value={debtRemaining}
-                onChangeText={setDebtRemaining}
-              />
-            </FormRow>
-            <FormRow label="Original">
-              <FormInput
-                placeholder="Opcional"
                 keyboardType="decimal-pad"
                 value={debtTotalAmount}
                 onChangeText={setDebtTotalAmount}
@@ -1507,10 +1525,26 @@ export default function ControlScreen() {
             </FormRow>
             <FormRow label="Cuota">
               <FormInput
-                placeholder="Pago mínimo"
+                placeholder="Auto"
                 keyboardType="decimal-pad"
                 value={debtMinPayment}
                 onChangeText={setDebtMinPayment}
+              />
+            </FormRow>
+            <FormRow label="Nº cuotas">
+              <FormInput
+                placeholder="4"
+                keyboardType="number-pad"
+                value={debtInstTotal}
+                onChangeText={setDebtInstTotal}
+              />
+            </FormRow>
+            <FormRow label="Pagadas">
+              <FormInput
+                placeholder="0"
+                keyboardType="number-pad"
+                value={debtInstPaid}
+                onChangeText={setDebtInstPaid}
               />
             </FormRow>
             <FormRow label="APR %">
@@ -1521,21 +1555,24 @@ export default function ControlScreen() {
                 onChangeText={setDebtInterestApr}
               />
             </FormRow>
-            <FormRow label="Totales">
-              <FormInput
-                keyboardType="number-pad"
-                value={debtInstTotal}
-                onChangeText={setDebtInstTotal}
-              />
-            </FormRow>
-            <FormRow label="Pagadas">
-              <FormInput
-                keyboardType="number-pad"
-                value={debtInstPaid}
-                onChangeText={setDebtInstPaid}
-              />
-            </FormRow>
           </ListGroup>
+
+          {(() => {
+            const pTotal = parseFloat(debtTotalAmount) || parseFloat(debtRemaining) || 0;
+            const pTotInst = Math.max(1, parseInt(debtInstTotal, 10) || 4);
+            const pPaid = Math.max(0, parseInt(debtInstPaid, 10) || 0);
+            const pCuota =
+              parseFloat(debtMinPayment) ||
+              (pTotal > 0 ? Number((pTotal / pTotInst).toFixed(2)) : 0);
+            const pRem = Math.max(0, pTotal - pCuota * pPaid);
+            const pLeft = Math.max(0, pTotInst - pPaid);
+            return (
+              <Text style={[T.caption, { color: c.textSecondary }]}>
+                Te faltan {mask(formatMoneyWhole(pRem, cur))} en{' '}
+                {pluralCount(pLeft, 'cuota', 'cuotas')}
+              </Text>
+            );
+          })()}
 
           <FormLabel>Frecuencia</FormLabel>
           <ChipRow>
@@ -1549,30 +1586,35 @@ export default function ControlScreen() {
             ))}
           </ChipRow>
 
-          <DateField
-            label="Primera fecha de pago"
-            value={debtFirstDueDate}
-            onChange={setDebtFirstDueDate}
-          />
+          <FormLabel>Programación</FormLabel>
+          <ListGroup>
+            <FormRow label="Primer pago">
+              <DateField
+                bare
+                value={debtFirstDueDate}
+                onChange={setDebtFirstDueDate}
+                title="Primera fecha de pago"
+              />
+            </FormRow>
+            <FormRow label="Cuenta">
+              <AccountSelectorField
+                bare
+                accounts={sortedAccounts}
+                selectedId={debtAccountId}
+                onSelect={setDebtAccountId}
+                currency={cur}
+                allowEmpty
+                emptyLabel="Opcional"
+                isOtherPersonAccount={isOtherPersonAccount}
+              />
+            </FormRow>
+          </ListGroup>
 
           {projectedDates.length > 0 ? (
-            <Card alt padding={12}>
-              <Text style={[T.captionStrong, { color: c.textSecondary }]}>
-                Próximas fechas: {projectedDates.slice(0, 3).map((p) => p.label).join(' · ')}
-              </Text>
-            </Card>
+            <Text style={[T.caption, { color: c.textSecondary }]}>
+              Próximas fechas: {projectedDates.slice(0, 3).map((p) => p.label).join(' · ')}
+            </Text>
           ) : null}
-
-          <AccountSelectorField
-            label="Cuenta asociada (Opcional)"
-            accounts={sortedAccounts}
-            selectedId={debtAccountId}
-            onSelect={setDebtAccountId}
-            currency={cur}
-            allowEmpty
-            emptyLabel="Sin cuenta vinculada"
-            isOtherPersonAccount={isOtherPersonAccount}
-          />
         </BottomSheet>
       ) : null}
 
@@ -1607,17 +1649,19 @@ export default function ControlScreen() {
                 onChangeText={setDebtPaymentInput}
               />
             </FormRow>
+            <FormRow label="Cuenta">
+              <AccountSelectorField
+                bare
+                accounts={sortedAccounts}
+                selectedId={debtPayFromAccId}
+                onSelect={setDebtPayFromAccId}
+                currency={cur}
+                allowEmpty
+                emptyLabel="Opcional"
+                isOtherPersonAccount={isOtherPersonAccount}
+              />
+            </FormRow>
           </ListGroup>
-          <AccountSelectorField
-            label="Cuenta de pago (Opcional)"
-            accounts={sortedAccounts}
-            selectedId={debtPayFromAccId}
-            onSelect={setDebtPayFromAccId}
-            currency={cur}
-            allowEmpty
-            emptyLabel="No descontar de cuenta"
-            isOtherPersonAccount={isOtherPersonAccount}
-          />
         </BottomSheet>
       ) : null}
 
@@ -1673,20 +1717,24 @@ export default function ControlScreen() {
               />
             </FormRow>
             <FormRow label="Notas">
-              <FormInput placeholder="Detalle opcional" value={loanNotes} onChangeText={setLoanNotes} />
+              <FormInput placeholder="Opcional" value={loanNotes} onChangeText={setLoanNotes} />
+            </FormRow>
+            <FormRow label="Promesa">
+              <DateField bare value={loanDueDate} onChange={setLoanDueDate} placeholder="Opcional" title="Fecha de promesa" />
+            </FormRow>
+            <FormRow label="Cuenta">
+              <AccountSelectorField
+                bare
+                accounts={sortedAccounts}
+                selectedId={loanAccountId}
+                onSelect={setLoanAccountId}
+                currency={cur}
+                allowEmpty
+                emptyLabel="Opcional"
+                isOtherPersonAccount={isOtherPersonAccount}
+              />
             </FormRow>
           </ListGroup>
-          <DateField label="Fecha de promesa (Opcional)" value={loanDueDate} onChange={setLoanDueDate} />
-          <AccountSelectorField
-            label="Cuenta vinculada (Opcional)"
-            accounts={sortedAccounts}
-            selectedId={loanAccountId}
-            onSelect={setLoanAccountId}
-            currency={cur}
-            allowEmpty
-            emptyLabel="Sin cuenta vinculada"
-            isOtherPersonAccount={isOtherPersonAccount}
-          />
         </BottomSheet>
       ) : null}
 
@@ -1732,17 +1780,19 @@ export default function ControlScreen() {
                 onChangeText={setLoanPayFee}
               />
             </FormRow>
+            <FormRow label="Cuenta">
+              <AccountSelectorField
+                bare
+                accounts={sortedAccounts}
+                selectedId={loanPayAccountId}
+                onSelect={setLoanPayAccountId}
+                currency={cur}
+                allowEmpty
+                emptyLabel="Opcional"
+                isOtherPersonAccount={isOtherPersonAccount}
+              />
+            </FormRow>
           </ListGroup>
-          <AccountSelectorField
-            label="Cuenta vinculada (Opcional)"
-            accounts={sortedAccounts}
-            selectedId={loanPayAccountId}
-            onSelect={setLoanPayAccountId}
-            currency={cur}
-            allowEmpty
-            emptyLabel="Sin cuenta vinculada"
-            isOtherPersonAccount={isOtherPersonAccount}
-          />
         </BottomSheet>
       ) : null}
 
@@ -1773,7 +1823,7 @@ export default function ControlScreen() {
                 onChangeText={setGoalTarget}
               />
             </FormRow>
-            <FormRow label="Inicial">
+            <FormRow label="Ya tengo">
               <FormInput
                 placeholder="0.00"
                 keyboardType="decimal-pad"
@@ -1783,9 +1833,10 @@ export default function ControlScreen() {
             </FormRow>
             <FormRow label="Fecha">
               <DateField
+                bare
                 value={goalTargetDate}
                 onChange={setGoalTargetDate}
-                placeholder="Sin fecha límite (opcional)"
+                placeholder="Opcional"
                 title="Fecha objetivo de la meta"
               />
             </FormRow>
@@ -1798,11 +1849,11 @@ export default function ControlScreen() {
           />
           <FormLabel>Ícono</FormLabel>
           <ChipRow>
-            {GENERAL_ICONS.slice(0, 24).map((ic) => (
-              <Pressable key={ic.icon} onPress={() => setGoalIcon(ic.icon)} accessibilityRole="button">
+            {GOAL_ICONS.map(({ key, label, Icon: GIcon }) => (
+              <Pressable key={key} onPress={() => setGoalIcon(key)} accessibilityRole="button" accessibilityLabel={label}>
                 <IconTile
-                  tone={goalIcon === ic.icon ? 'primary' : 'neutral'}
-                  node={<SmartIcon iconName={ic.icon} color={goalIcon === ic.icon ? c.primary : c.text} size={18} boxSize={32} />}
+                  icon={GIcon}
+                  tone={goalIcon === key ? 'primary' : 'neutral'}
                 />
               </Pressable>
             ))}
