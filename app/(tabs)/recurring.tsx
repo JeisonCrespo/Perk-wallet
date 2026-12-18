@@ -66,6 +66,7 @@ import {
   Toggle,
 } from '../../src/ui/components';
 import { BottomSheet, FormLabel, InstallmentCard } from '../../src/ui/blocks';
+import { usePrivacy } from '../../src/ui/features';
 
 type ControlSubTab = 'recurring' | 'debts' | 'loans' | 'goals';
 
@@ -112,6 +113,7 @@ export const calculateProjectedDates = (
 
 export default function ControlScreen() {
   const { c } = useUI();
+  const { mask } = usePrivacy();
   const {
     recurringItems,
     accounts,
@@ -685,16 +687,16 @@ export default function ControlScreen() {
               <StatRow>
                 <StatTile
                   label="Facturado"
-                  value={formatMoney(sharedStats.totalBilled, cur)}
+                  value={mask(formatMoney(sharedStats.totalBilled, cur))}
                 />
                 <StatTile
                   label="Tu parte"
-                  value={formatMoney(sharedStats.myTotalRealCost, cur)}
+                  value={mask(formatMoney(sharedStats.myTotalRealCost, cur))}
                   valueColor={c.info}
                 />
                 <StatTile
                   label="Por cobrar"
-                  value={formatMoney(sharedStats.pendingReimbursement, cur)}
+                  value={mask(formatMoney(sharedStats.pendingReimbursement, cur))}
                   valueColor={c.primary}
                 />
               </StatRow>
@@ -744,7 +746,7 @@ export default function ControlScreen() {
                         subtitle={`${frequencyLabel[item.frequency]} · ${acc?.name || 'Cuenta'} · ${item.nextDueDate}`}
                         right={
                           <Amount
-                            formatted={formatMoney(item.amount, cur)}
+                            formatted={mask(formatMoney(item.amount, cur))}
                             kind={item.type === 'income' ? 'income' : 'expense'}
                           />
                         }
@@ -754,13 +756,13 @@ export default function ControlScreen() {
                         <Card alt padding={12} style={{ gap: 8 }}>
                           <Row between>
                             <Text style={[T.captionStrong, { color: c.text }]}>
-                              Compartida ({peopleCount} personas) · Tu parte {formatMoney(myShare, cur)}
+                              Compartida ({peopleCount} personas) · Tu parte {mask(formatMoney(myShare, cur))}
                             </Text>
                             <Badge
                               label={
                                 item.reimbursedThisCycle
                                   ? 'Pagaron'
-                                  : `+${formatMoney(othersOweMe, cur)}`
+                                  : mask(`+${formatMoney(othersOweMe, cur)}`)
                               }
                               tone={item.reimbursedThisCycle ? 'primary' : 'warning'}
                             />
@@ -814,7 +816,7 @@ export default function ControlScreen() {
               <Text style={[T.label, { color: c.textSecondary }]}>Deuda total en cuotas</Text>
               <Row gap={8}>
                 <Text style={[T.amountXL, { color: c.text }]}>
-                  {formatMoney(totalDebtRemaining, cur, true)}
+                  {mask(formatMoney(totalDebtRemaining, cur, true))}
                 </Text>
                 <Text style={[T.label, { color: c.textSecondary }]}>
                   en {sortedDebts.length} planes
@@ -847,7 +849,7 @@ export default function ControlScreen() {
               </ListGroup>
               {estimatedMonthsToPayoffAll > 0 ? (
                 <MetaRow
-                  left={`Pago mínimo: ${formatMoney(totalMinimumMonthly, cur)}/mes`}
+                  left={`Pago mínimo: ${mask(formatMoney(totalMinimumMonthly, cur))}/mes`}
                   right={`Libre de cuotas en ~${estimatedMonthsToPayoffAll} meses`}
                 />
               ) : null}
@@ -876,9 +878,9 @@ export default function ControlScreen() {
                       subtitle={`${debt.platform} · ${debt.frequency || 'mensual'} · ${debt.interestRate}% APR`}
                       total={debt.installmentsTotal}
                       paid={debt.installmentsPaid}
-                      remaining={formatMoney(debt.remainingBalance, cur)}
+                      remaining={mask(formatMoney(debt.remainingBalance, cur))}
                       nextDate={debt.firstDueDate || debt.dueDates}
-                      nextAmount={formatMoney(debt.minimumPayment, cur)}
+                      nextAmount={mask(formatMoney(debt.minimumPayment, cur))}
                       first={firstActive}
                       onPress={() => setSelectedDebtMenu(debt)}
                     />
@@ -897,14 +899,14 @@ export default function ControlScreen() {
                 <StatTile
                   large
                   label="Me deben"
-                  value={formatMoney(totalOwedToMe, cur, true)}
+                  value={mask(formatMoney(totalOwedToMe, cur, true))}
                   valueColor={c.primary}
                   hint={`${owedToMeList.length} persona(s)`}
                 />
                 <StatTile
                   large
                   label="Yo debo"
-                  value={formatMoney(totalIOwe, cur, true)}
+                  value={mask(formatMoney(totalIOwe, cur, true))}
                   valueColor={c.danger}
                   hint={`${iOweList.length} persona(s)`}
                 />
@@ -948,14 +950,14 @@ export default function ControlScreen() {
                         subtitle={`${isLent ? 'Me debe' : 'Le debo'}${loan.category ? ` · ${loan.category}` : ''}${loan.dueDate ? ` · vence ${loan.dueDate}` : ''}`}
                         right={
                           <Amount
-                            formatted={formatMoney(remaining, cur)}
+                            formatted={mask(formatMoney(remaining, cur))}
                             kind={isLent ? 'income' : 'expense'}
                           />
                         }
                       />
                       <ProgressBar value={pct} color={isLent ? c.primary : c.danger} />
                       <MetaRow
-                        left={`Abonado: ${formatMoney(loan.paidAmount, cur)} de ${formatMoney(loan.totalAmount, cur)}`}
+                        left={`Abonado: ${mask(formatMoney(loan.paidAmount, cur))} de ${mask(formatMoney(loan.totalAmount, cur))}`}
                         right={loan.isSettled ? 'Pagado completo' : `${Math.round(pct * 100)}%`}
                       />
                       <Row gap={S.tileGap}>
@@ -1030,11 +1032,11 @@ export default function ControlScreen() {
                       subtitle={
                         missing === 0
                           ? 'Meta completada'
-                          : `Faltan ${formatMoney(missing, cur)}`
+                          : `Faltan ${mask(formatMoney(missing, cur))}`
                       }
                       right={
                         <Amount
-                          formatted={`${formatMoney(goal.savedAmount, cur)} / ${formatMoney(goal.targetAmount, cur)}`}
+                          formatted={mask(`${formatMoney(goal.savedAmount, cur)} / ${formatMoney(goal.targetAmount, cur)}`)}
                           kind="income"
                         />
                       }
@@ -1143,7 +1145,7 @@ export default function ControlScreen() {
           {selectedDebtMenu.remainingBalance > 0 ? (
             <OptionRow
               left={<IconTile icon={Check} tone="primary" />}
-              title={`Abonar cuota (${formatMoney(selectedDebtMenu.minimumPayment, cur)})`}
+              title={`Abonar cuota (${mask(formatMoney(selectedDebtMenu.minimumPayment, cur))})`}
               onPress={() => {
                 const d = selectedDebtMenu;
                 setSelectedDebtMenu(null);

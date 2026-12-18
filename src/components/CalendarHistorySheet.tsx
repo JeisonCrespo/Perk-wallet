@@ -7,6 +7,7 @@ import { BankAccount, Category, Transaction } from '../types/finance';
 import { formatMoney } from '../constants/currencies';
 import { ArrowLeftRight, Calendar } from 'lucide-react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { usePrivacy } from '../ui/features';
 
 const MONTH_NAMES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -45,6 +46,7 @@ export function CalendarHistorySheet({
   onSelectTransaction,
 }: CalendarHistorySheetProps) {
   const { c } = useUI();
+  const { mask } = usePrivacy();
   if (!visible) return null;
 
   const firstDay = new Date(calMonth.year, calMonth.month, 1).getDay();
@@ -138,8 +140,8 @@ export function CalendarHistorySheet({
         <Row between>
           <Text style={[T.captionStrong, { color: c.text }]}>Día: {selectedCalDate}</Text>
           <Row gap={10}>
-            <Text style={[T.amountSmall, { color: c.primary }]}>+{formatMoney(dayIncome, currency)}</Text>
-            <Text style={[T.amountSmall, { color: c.danger }]}>−{formatMoney(dayExpense, currency)}</Text>
+            <Text style={[T.amountSmall, { color: c.primary }]}>{mask(`+${formatMoney(dayIncome, currency)}`)}</Text>
+            <Text style={[T.amountSmall, { color: c.danger }]}>{mask(`−${formatMoney(dayExpense, currency)}`)}</Text>
           </Row>
         </Row>
       </Card>
@@ -172,7 +174,7 @@ export function CalendarHistorySheet({
                   }
                   title={tx.description}
                   subtitle={`${cat?.name || 'Movimiento'} · ${acc?.name || 'Cuenta'}${tx.isApplied === false ? ' · Programado' : ''}`}
-                  amount={formatMoney(tx.amount, currency)}
+                  amount={mask(formatMoney(tx.amount, currency))}
                   kind={tx.type}
                   onPress={() => {
                     onClose();

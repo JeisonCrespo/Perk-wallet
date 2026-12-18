@@ -13,6 +13,7 @@ import { useTheme, FONTS } from '../context/ThemeContext';
 import { KeyboardSafeModal } from './KeyboardSafeModal';
 import { SmartIcon } from './BrandIcon';
 import { formatMoney } from '../constants/currencies';
+import { usePrivacy } from '../ui/features';
 
 interface AccountSelectorFieldProps {
   label: string;
@@ -40,6 +41,7 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
   emptyLabel = 'Sin cuenta asignada',
 }) => {
   const { colors } = useTheme();
+  const { mask } = usePrivacy();
   const [visible, setVisible] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -119,7 +121,7 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
             {acc.ownerName ? ` (${acc.ownerName})` : ''}
           </Text>
           <Text style={[styles.rowSub, { color: colors.textMuted }]} numberOfLines={1}>
-            {formatMoney(acc.balance, acc.currency || currency, true)} · {acc.institution}
+            {mask(formatMoney(acc.balance, acc.currency || currency, true))} · {acc.institution}
           </Text>
         </View>
         <Ionicons
@@ -152,7 +154,7 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
             <View style={[styles.miniDot, { backgroundColor: selectedAccount.color }]} />
             <Text style={[styles.triggerText, { color: colors.text }]} numberOfLines={1}>
-              {selectedAccount.name} · {formatMoney(selectedAccount.balance, selectedAccount.currency || currency, true)}
+              {selectedAccount.name} · {mask(formatMoney(selectedAccount.balance, selectedAccount.currency || currency, true))}
             </Text>
           </View>
         ) : (
@@ -262,6 +264,7 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
   emptyLabel = 'Sin categoría vinculada',
 }) => {
   const { colors } = useTheme();
+  const { mask } = usePrivacy();
   const [visible, setVisible] = useState(false);
   const [search, setSearch] = useState('');
 

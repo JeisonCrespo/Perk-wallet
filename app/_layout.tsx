@@ -17,7 +17,7 @@ import {
 } from '@expo-google-fonts/space-grotesk';
 import { FinanceProvider, useFinance } from '../src/context/FinanceContext';
 import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
-import { UnlockScreen } from '../src/ui/features';
+import { PrivacyProvider, UnlockScreen } from '../src/ui/features';
 import { BottomSheet } from '../src/ui/blocks';
 import { Button, FormInput, FormRow, ListGroup } from '../src/ui/components';
 import { T, useUI } from '../src/ui/theme';
@@ -29,7 +29,7 @@ const BACKGROUND_LOCK_MS = 60_000;
 function RootNavigation({ fontsReady }: { fontsReady: boolean }) {
   const { isDark } = useTheme();
   const { c } = useUI();
-  const { loading, biometricUnlock, securitySettings } = useFinance();
+  const { loading, biometricUnlock, securitySettings, privacyMode, setPrivacyMode } = useFinance();
 
   const [isLocked, setIsLocked] = useState(false);
   const [bioError, setBioError] = useState<string | undefined>(undefined);
@@ -130,8 +130,12 @@ function RootNavigation({ fontsReady }: { fontsReady: boolean }) {
     return () => sub.remove();
   }, [shouldLock, biometricUnlock, hasPinLock, handleBiometricUnlock]);
 
+  if (loading) {
+    return <StatusBar style={isDark ? 'light' : 'dark'} />;
+  }
+
   return (
-    <>
+    <PrivacyProvider initialHidden={privacyMode} onChange={setPrivacyMode}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -179,7 +183,7 @@ function RootNavigation({ fontsReady }: { fontsReady: boolean }) {
           ) : null}
         </BottomSheet>
       </Modal>
-    </>
+    </PrivacyProvider>
   );
 }
 

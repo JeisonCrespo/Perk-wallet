@@ -84,6 +84,7 @@ import {
   RunwayCard,
   TransactionItem,
 } from '../../src/ui/blocks';
+import { PrivacyEye, usePrivacy } from '../../src/ui/features';
 
 function getCategoryLucideIcon(catId: string, type: string): LucideIcon {
   switch (catId) {
@@ -140,6 +141,7 @@ const ANT_QUICK_AMOUNTS = ['2.50', '5.00', '7.50', '10.00', '15.00'];
 export default function DashboardScreen() {
   const router = useRouter();
   const { c } = useUI();
+  const { hidden, mask } = usePrivacy();
   const screenContentStyle = useScreenContainerStyle(S.section);
   const {
     accounts,
@@ -491,7 +493,7 @@ export default function DashboardScreen() {
         renderSectionHeader={({ section }) => (
           <DayGroupHeaderCard
             label={section.title}
-            total={formatMoney(Math.abs(section.dayTotal), cur)}
+            total={mask(formatMoney(Math.abs(section.dayTotal), cur))}
             positive={section.dayTotal > 0}
           />
         )}
@@ -521,7 +523,7 @@ export default function DashboardScreen() {
                 }
                 title={tx.description}
                 subtitle={subText}
-                amount={formatMoney(tx.amount, cur)}
+                amount={mask(formatMoney(tx.amount, cur))}
                 kind={tx.type}
                 onPress={() => handleOpenTx(tx)}
               />
@@ -570,13 +572,18 @@ export default function DashboardScreen() {
 
             <BalanceCard
               label="Saldo disponible"
+              labelAccessory={<PrivacyEye />}
               currency={cur}
               onPressCurrency={() => setShowCurrencyModal(true)}
-              amount={<HeroAmount formatted={formatMoney(includedTotalBalance, cur, true)} />}
-              trend={{
-                text: `${monthlyCashflow.net >= 0 ? '+' : '−'}${formatMoney(Math.abs(monthlyCashflow.net), cur)} este mes`,
-                positive: monthlyCashflow.net >= 0,
-              }}
+              amount={<HeroAmount formatted={formatMoney(includedTotalBalance, cur, true)} hidden={hidden} />}
+              trend={
+                hidden
+                  ? undefined
+                  : {
+                      text: `${monthlyCashflow.net >= 0 ? '+' : '−'}${formatMoney(Math.abs(monthlyCashflow.net), cur)} este mes`,
+                      positive: monthlyCashflow.net >= 0,
+                    }
+              }
               actions={
                 <QuickActionRow>
                   <QuickAction
@@ -618,18 +625,18 @@ export default function DashboardScreen() {
             <StatRow>
               <StatTile
                 label="Mis ahorros"
-                value={formatMoney(ownSavingsBalance, cur, true)}
+                value={mask(formatMoney(ownSavingsBalance, cur, true))}
               />
               <StatTile
                 label="Dinero ajeno"
                 labelIcon={hideOtherMoney ? EyeOff : Eye}
-                value={hideOtherMoney ? '••••' : formatMoney(otherPeopleTotalBalance, cur, true)}
+                value={hideOtherMoney ? '••••' : mask(formatMoney(otherPeopleTotalBalance, cur, true))}
                 valueColor={c.warning}
                 onPress={toggleHideOtherMoney}
               />
               <StatTile
                 label="Patrimonio"
-                value={formatMoney(netWorthBalance, cur, true)}
+                value={mask(formatMoney(netWorthBalance, cur, true))}
                 valueColor={c.info}
               />
             </StatRow>
@@ -660,7 +667,7 @@ export default function DashboardScreen() {
                       }
                       title={rec.title}
                       subtitle={`${acc?.name || 'Cuenta'} · vence ${rec.nextDueDate}`}
-                      amount={formatMoney(rec.amount, cur)}
+                      amount={mask(formatMoney(rec.amount, cur))}
                       income={rec.type === 'income'}
                       onConfirm={() => confirmRecurringItem(rec.id)}
                       onPostpone={() => postponeRecurringItem(rec.id, 3)}
@@ -674,7 +681,7 @@ export default function DashboardScreen() {
             <RunwayCard
               days={runwayMetrics.runwayDays}
               progress={runwayMetrics.progressPct / 100}
-              dailySafe={formatMoney(runwayMetrics.dailySafe, cur)}
+              dailySafe={mask(formatMoney(runwayMetrics.dailySafe, cur))}
               nextPaycheck={runwayMetrics.nextPaycheck}
               onDetail={() =>
                 router.push({ pathname: '/(tabs)/analytics', params: { tab: 'runway' } })

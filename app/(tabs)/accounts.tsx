@@ -55,7 +55,7 @@ import {
   Toggle,
 } from '../../src/ui/components';
 import { BottomSheet, CreditCardItem, FormLabel, OtherMoneyRow } from '../../src/ui/blocks';
-import { PayBeforeCutNote } from '../../src/ui/features';
+import { PayBeforeCutNote, usePrivacy } from '../../src/ui/features';
 import { getNextMonthlyOccurrence } from '../../src/services/notificationService';
 
 const OWNER_QUICK_CHIPS = [
@@ -72,6 +72,7 @@ const OWNER_QUICK_CHIPS = [
 export default function AccountsScreen() {
   const { colors, isDark } = useTheme();
   const { c } = useUI();
+  const { mask } = usePrivacy();
   const {
     accounts,
     includedTotalBalance,
@@ -380,10 +381,10 @@ export default function AccountsScreen() {
         />
 
         <StatRow>
-          <StatTile label="Disponible" value={formatMoney(includedTotalBalance, cur, true)} />
+          <StatTile label="Disponible" value={mask(formatMoney(includedTotalBalance, cur, true))} />
           <StatTile
             label="Deuda tarjetas"
-            value={formatMoney(creditTotals.used, cur, true)}
+            value={mask(formatMoney(creditTotals.used, cur, true))}
             valueColor={c.danger}
           />
           <StatTile
@@ -430,7 +431,7 @@ export default function AccountsScreen() {
                     subtitleAccessory={isFirst ? <Badge label="PRINCIPAL" /> : undefined}
                     right={
                       <Amount
-                        formatted={isSav && hideSavings ? '••••' : formatMoney(acc.balance, cur, true)}
+                        formatted={isSav && hideSavings ? '••••' : mask(formatMoney(acc.balance, cur, true))}
                       />
                     }
                     onPress={() => openEditAccount(acc)}
@@ -461,8 +462,8 @@ export default function AccountsScreen() {
                   key={card.id}
                   name={card.name}
                   last4={card.mask || '0000'}
-                  used={formatMoney(used, cur, true)}
-                  limit={formatMoney(limit, cur, true)}
+                  used={mask(formatMoney(used, cur, true))}
+                  limit={mask(formatMoney(limit, cur, true))}
                   ratio={ratio}
                   cutDay={card.closingDay || '—'}
                   dueDate={dueInfo ? dueInfo.label : 'sin definir'}
@@ -470,7 +471,7 @@ export default function AccountsScreen() {
                   note={
                     amountToTenPct > 0 && cutInfo ? (
                       <PayBeforeCutNote
-                        amount={formatMoney(amountToTenPct, cur)}
+                        amount={mask(formatMoney(amountToTenPct, cur))}
                         cutDate={cutInfo.label}
                         urgent={cutInfo.daysUntil <= 3}
                       />
@@ -494,7 +495,7 @@ export default function AccountsScreen() {
               icon={PiggyBank}
               tone="primary"
               title="Mis cuentas de ahorro"
-              subtitle={`${mySavingsAccounts.length} cuenta(s) · ${formatMoney(ownSavingsBalance, cur, true)}`}
+              subtitle={`${mySavingsAccounts.length} cuenta(s) · ${mask(formatMoney(ownSavingsBalance, cur, true))}`}
               right={
                 <Toggle
                   value={!hideSavings}
@@ -555,7 +556,7 @@ export default function AccountsScreen() {
           <StatRow>
             <StatTile
               label="Total separado"
-              value={hideOtherMoney ? '••••' : formatMoney(otherPeopleTotalBalance, cur, true)}
+              value={hideOtherMoney ? '••••' : mask(formatMoney(otherPeopleTotalBalance, cur, true))}
               valueColor={c.warning}
             />
           </StatRow>
@@ -566,7 +567,7 @@ export default function AccountsScreen() {
                 left={<IconTile letter={(sep.ownerName || sep.name).charAt(0).toUpperCase()} color={sep.color} />}
                 title={sep.ownerName?.trim() || 'Cuenta separada'}
                 subtitle={`${sep.name} · ${sep.institution}`}
-                right={<Amount formatted={hideOtherMoney ? '••••' : formatMoney(sep.balance, cur, true)} />}
+                right={<Amount formatted={hideOtherMoney ? '••••' : mask(formatMoney(sep.balance, cur, true))} />}
                 onPress={() => {
                   setShowOtherMoneySheet(false);
                   openEditAccount(sep);

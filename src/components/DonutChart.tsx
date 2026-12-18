@@ -4,6 +4,7 @@ import Svg, { G, Circle } from 'react-native-svg';
 import { CategoryBreakdown } from '../types/finance';
 import { useTheme, FONTS, MONEY_TEXT_STYLE } from '../context/ThemeContext';
 import { formatMoney } from '../constants/currencies';
+import { usePrivacy } from '../ui/features';
 
 interface DonutChartProps {
   data: CategoryBreakdown[];
@@ -21,6 +22,7 @@ export const DonutChart: React.FC<DonutChartProps> = ({
   currency = 'USD',
 }) => {
   const { colors, isDark } = useTheme();
+  const { mask } = usePrivacy();
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const half = size / 2;
@@ -71,7 +73,7 @@ export const DonutChart: React.FC<DonutChartProps> = ({
         <View style={styles.centerTextContainer}>
           <Text style={[styles.centerSubtitle, { color: colors.textMuted }]}>{centerLabel}</Text>
           <Text style={[styles.centerAmount, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit>
-            {formatMoney(totalAmount, currency, true)}
+            {mask(formatMoney(totalAmount, currency, true))}
           </Text>
         </View>
       </View>

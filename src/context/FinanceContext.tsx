@@ -212,10 +212,12 @@ interface FinanceContextType {
   userProfile: UserProfile;
   securitySettings: SecuritySettings;
   biometricUnlock: boolean;
+  privacyMode: boolean;
   hasCompletedOnboarding: boolean;
   updateUserProfile: (profile: Partial<UserProfile>) => Promise<void>;
   updateSecuritySettings: (settings: Partial<SecuritySettings>) => Promise<void>;
   setBiometricUnlock: (enabled: boolean) => Promise<void>;
+  setPrivacyMode: (enabled: boolean) => Promise<void>;
   setHasCompletedOnboarding: (completed: boolean) => Promise<void>;
   loginUser: (name: string, email: string) => Promise<void>;
   logoutUser: () => Promise<void>;
@@ -271,6 +273,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [userProfile, setUserProfile] = useState<UserProfile>(DEFAULT_USER_PROFILE);
   const [securitySettings, setSecuritySettings] = useState<SecuritySettings>(DEFAULT_SECURITY_SETTINGS);
   const [biometricUnlock, setBiometricUnlockState] = useState(false);
+  const [privacyMode, setPrivacyModeState] = useState(false);
   const [hasCompletedOnboarding, setHasCompletedOnboardingState] = useState(true);
 
   const refreshAll = useCallback(async () => {
@@ -339,6 +342,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const bioRaw = settingsMap.get('biometric_unlock');
       if (bioRaw !== undefined) {
         setBiometricUnlockState(bioRaw === '1');
+      }
+
+      const privacyRaw = settingsMap.get('privacy_mode');
+      if (privacyRaw !== undefined) {
+        setPrivacyModeState(privacyRaw === '1');
       }
 
       const onboardingRaw = settingsMap.get('has_completed_onboarding');
@@ -1033,6 +1041,15 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       [enabled ? '1' : '0']
     );
   };
+
+  const setPrivacyMode = useCallback(async (enabled: boolean) => {
+    setPrivacyModeState(enabled);
+    const db = await getDb();
+    await db.runAsync(
+      "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('privacy_mode', ?)",
+      [enabled ? '1' : '0']
+    );
+  }, []);
 
   const setHasCompletedOnboarding = async (completed: boolean) => {
     setHasCompletedOnboardingState(completed);
@@ -2373,10 +2390,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       userProfile,
       securitySettings,
       biometricUnlock,
+      privacyMode,
       hasCompletedOnboarding,
       updateUserProfile,
       updateSecuritySettings,
       setBiometricUnlock,
+      setPrivacyMode,
       setHasCompletedOnboarding,
       loginUser,
       logoutUser,
@@ -2417,11 +2436,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       userProfile,
       securitySettings,
       biometricUnlock,
+      privacyMode,
       hasCompletedOnboarding,
       isDriveConnected,
       driveEmail,
       autoDriveBackupEnabled,
       refreshAll,
+      setPrivacyMode,
     ]
   );
 

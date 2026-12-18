@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { BankAccount } from '../types/finance';
 import { ThemeColors, FONTS, MONEY_TEXT_STYLE } from '../context/ThemeContext';
 import { formatMoney } from '../constants/currencies';
+import { usePrivacy } from '../ui/features';
 
 interface DraggableAccountListProps {
   accounts: BankAccount[];
@@ -50,6 +51,7 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
   onDragEnd,
   isCurrentlyDragging,
 }) => {
+  const { mask } = usePrivacy();
   const isFirst = index === 0;
   const isLast = index === total - 1;
   const translateY = useRef(new Animated.Value(0)).current;
@@ -157,7 +159,7 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
           )}
         </View>
         <Text style={[styles.accSub, { color: colors.textMuted }]} numberOfLines={1}>
-          {formatMoney(account.balance, account.currency || 'USD', true)} · {account.institution}
+          {mask(formatMoney(account.balance, account.currency || 'USD', true))} · {account.institution}
         </Text>
       </View>
 
