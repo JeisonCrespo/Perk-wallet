@@ -5,6 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import {
   useFonts,
   Inter_400Regular,
+  Inter_500Medium,
   Inter_600SemiBold,
   Inter_700Bold,
 } from '@expo-google-fonts/inter';
@@ -40,6 +41,7 @@ function RootNavigation({ fontsReady }: { fontsReady: boolean }) {
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
+    Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
     SpaceGrotesk_600SemiBold,

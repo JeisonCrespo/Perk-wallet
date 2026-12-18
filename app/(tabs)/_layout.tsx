@@ -1,107 +1,88 @@
+/**
+ * Barra de pestañas exacta del diseño.
+ * - Sin barra de título nativa en ninguna pestaña (cada pantalla pinta su ScreenHeader).
+ * - Pestaña activa: píldora de 56 × 30 detrás del ícono.
+ */
 import React from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Tabs } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { useTheme, FONTS } from '../../src/context/ThemeContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CreditCard, Layers, PieChart, SlidersVertical, Wallet, type LucideIcon } from 'lucide-react-native';
+import { R, SIZE, T, useUI } from '../../src/ui/theme';
 
-export default function TabsLayout() {
-  const { colors, isDark } = useTheme();
-
-  const renderTabIcon = (
-    name: React.ComponentProps<typeof Ionicons>['name'],
-    color: string,
-    size: number,
-    focused: boolean
-  ) => (
+function TabIcon({ Icon, focused, color }: { Icon: LucideIcon; focused: boolean; color: string }) {
+  const { c } = useUI();
+  return (
     <View
       style={{
-        backgroundColor: focused
-          ? isDark
-            ? 'rgba(74, 222, 155, 0.16)'
-            : 'rgba(12, 122, 78, 0.12)'
-          : 'transparent',
-        borderRadius: 12,
-        paddingHorizontal: 14,
-        paddingVertical: 5,
+        width: 56,
+        height: 30,
+        borderRadius: R.pill,
         alignItems: 'center',
         justifyContent: 'center',
+        backgroundColor: focused ? c.primarySoft : 'transparent',
       }}
     >
-      <Ionicons name={name} size={size} color={color} />
+      <Icon size={20} color={color} strokeWidth={1.8} />
     </View>
   );
+}
+
+function TabLabel({ label, focused, color }: { label: string; focused: boolean; color: string }) {
+  return (
+    <Text style={[focused ? T.tabActive : T.tab, { color, marginTop: 4 }]} numberOfLines={1}>
+      {label}
+    </Text>
+  );
+}
+
+const TABS: { name: string; title: string; Icon: LucideIcon }[] = [
+  { name: 'index', title: 'Resumen', Icon: Wallet },
+  { name: 'accounts', title: 'Bancos', Icon: CreditCard },
+  { name: 'recurring', title: 'Control', Icon: Layers },
+  { name: 'analytics', title: 'Presupuesto', Icon: PieChart },
+  { name: 'categories', title: 'Ajustes', Icon: SlidersVertical },
+];
+
+export default function TabsLayout() {
+  const { c } = useUI();
+  const insets = useSafeAreaInsets();
 
   return (
     <Tabs
       backBehavior="history"
       screenOptions={{
-        headerShown: true,
-        headerStyle: {
-          backgroundColor: colors.surface,
-          borderBottomColor: colors.border,
-          borderBottomWidth: 1,
+        headerShown: false,
+        tabBarActiveTintColor: c.primary,
+        tabBarInactiveTintColor: c.textSecondary,
+        tabBarStyle: {
+          backgroundColor: c.tabBar,
+          borderTopColor: c.tabBorder,
+          borderTopWidth: 1,
+          height: SIZE.tabBar + insets.bottom,
+          paddingTop: 10,
+          paddingBottom: Math.max(insets.bottom, 8),
           elevation: 0,
           shadowOpacity: 0,
         },
-        headerTintColor: colors.text,
-        headerTitleStyle: { fontFamily: FONTS.bodyBold, fontSize: 17 },
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          borderTopWidth: 1,
-          height: 68,
-          paddingBottom: 10,
-          paddingTop: 8,
-        },
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: { fontFamily: FONTS.bodySemi, fontSize: 11, marginTop: 2 },
+        tabBarItemStyle: { paddingHorizontal: 0 },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          headerShown: false,
-          title: 'Resumen',
-          tabBarIcon: ({ color, size, focused }) =>
-            renderTabIcon('wallet-outline', String(color), size, focused),
-        }}
-      />
-      <Tabs.Screen
-        name="accounts"
-        options={{
-          title: 'Bancos',
-          tabBarIcon: ({ color, size, focused }) =>
-            renderTabIcon('card-outline', String(color), size, focused),
-        }}
-      />
-      <Tabs.Screen
-        name="recurring"
-        options={{
-          title: 'Control',
-          headerTitle: 'Recurrentes, Préstamos y Metas',
-          tabBarIcon: ({ color, size, focused }) =>
-            renderTabIcon('layers-outline', String(color), size, focused),
-        }}
-      />
-      <Tabs.Screen
-        name="analytics"
-        options={{
-          title: 'Presupuesto',
-          headerTitle: 'Gráficas y Presupuesto Mensual',
-          tabBarIcon: ({ color, size, focused }) =>
-            renderTabIcon('pie-chart-outline', String(color), size, focused),
-        }}
-      />
-      <Tabs.Screen
-        name="categories"
-        options={{
-          title: 'Ajustes',
-          headerTitle: 'Ajustes y Categorías',
-          tabBarIcon: ({ color, size, focused }) =>
-            renderTabIcon('options-outline', String(color), size, focused),
-        }}
-      />
+      {TABS.map(({ name, title, Icon }) => (
+        <Tabs.Screen
+          key={name}
+          name={name}
+          options={{
+            title,
+            tabBarIcon: ({ focused, color }) => (
+              <TabIcon Icon={Icon} focused={focused} color={String(color)} />
+            ),
+            tabBarLabel: ({ focused, color }) => (
+              <TabLabel label={title} focused={focused} color={String(color)} />
+            ),
+          }}
+        />
+      ))}
     </Tabs>
   );
 }
