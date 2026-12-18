@@ -1,6 +1,49 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { RecurringItem, InstallmentDebt, LoanRecord } from '../types/finance';
+import { BankAccount, InstallmentDebt, LoanRecord, RecurringItem } from '../types/finance';
+import { formatMoney } from '../constants/currencies';
+
+const SHORT_MONTHS_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+export function getNextMonthlyOccurrence(
+  dayOfMonth: number,
+  referenceDate: Date = new Date()
+): { date: Date; label: string; daysUntil: number } {
+  const safeDay = Math.max(1, Math.min(31, Math.round(dayOfMonth)));
+  const todayStart = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+
+  const lastDayCurrent = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth() + 1,
+    0
+  ).getDate();
+  let candidate = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    Math.min(safeDay, lastDayCurrent)
+  );
+
+  if (candidate.getTime() < todayStart.getTime()) {
+    const lastDayNext = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth() + 2,
+      0
+    ).getDate();
+    candidate = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth() + 1,
+      Math.min(safeDay, lastDayNext)
+    );
+  }
+
+  const daysUntil = Math.round((candidate.getTime() - todayStart.getTime()) / 86400000);
+  const label = `${candidate.getDate()} ${SHORT_MONTHS_ES[candidate.getMonth()]}`;
+  return { date: candidate, label, daysUntil };
+}
 
 export const ANDROID_CHANNEL_ID = 'recordatorios-recurrentes';
 
@@ -163,7 +206,8 @@ export async function syncRecurringNotifications(items: RecurringItem[]): Promis
 export async function syncAllNotifications(
   recurringItems: RecurringItem[],
   installmentDebts: InstallmentDebt[] = [],
-  loans: LoanRecord[] = []
+  loans: LoanRecord[] = [],
+  accounts: BankAccount[] = []
 ): Promise<number> {
   try {
     const granted = await requestAndroidNotificationPermissions();
@@ -291,6 +335,73 @@ export async function syncAllNotifications(
           },
         });
         scheduledCount++;
+      }
+    }
+
+    // 4. Tarjetas de crédito: 3 días antes del corte (para bajar al 10%) y 2 días antes de la fecha límite de pago
+    for (const acc of accounts) {
+      if (acc.type !== 'credit') continue;
+      const used = Math.abs(acc.balance);
+      const limit = acc.creditLimit || 0;
+      const cur = acc.currency || 'USD';
+
+      if (acc.closingDay && acc.closingDay > 0 && limit > 0) {
+        const amountToTenPct = used - limit * 0.1;
+        if (amountToTenPct > 0) {
+          const cutInfo = getNextMonthlyOccurrence(acc.closingDay, now);
+          const cutReminder = new Date(
+            cutInfo.date.getFullYear(),
+            cutInfo.date.getMonth(),
+            cutInfo.date.getDate() - 3,
+            9,
+            0,
+            0
+          );
+          if (cutReminder.getTime() > now.getTime()) {
+            await Notifications.scheduleNotificationAsync({
+              content: {
+                title: `Corte cercano: ${acc.name}`,
+                body: `Paga ${formatMoney(amountToTenPct, cur)} de tu ${acc.name} antes del ${cutInfo.label} para quedar en 10%`,
+                sound: 'default',
+                data: { accountId: acc.id, type: 'credit_cut_10pct' },
+              },
+              trigger: {
+                type: Notifications.SchedulableTriggerInputTypes.DATE,
+                date: cutReminder,
+                channelId: ANDROID_CHANNEL_ID,
+              },
+            });
+            scheduledCount++;
+          }
+        }
+      }
+
+      if (acc.dueDay && acc.dueDay > 0 && used > 0) {
+        const dueInfo = getNextMonthlyOccurrence(acc.dueDay, now);
+        const dueReminder = new Date(
+          dueInfo.date.getFullYear(),
+          dueInfo.date.getMonth(),
+          dueInfo.date.getDate() - 2,
+          9,
+          0,
+          0
+        );
+        if (dueReminder.getTime() > now.getTime()) {
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: `Pago próximo: ${acc.name}`,
+              body: `Faltan 2 días para la fecha límite de pago (${dueInfo.label}) de tu ${acc.name}.`,
+              sound: 'default',
+              data: { accountId: acc.id, type: 'credit_due_reminder' },
+            },
+            trigger: {
+              type: Notifications.SchedulableTriggerInputTypes.DATE,
+              date: dueReminder,
+              channelId: ANDROID_CHANNEL_ID,
+            },
+          });
+          scheduledCount++;
+        }
       }
     }
 

@@ -392,28 +392,27 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       const rawAccounts = await db.getAllAsync<any>('SELECT * FROM accounts ORDER BY sort_order ASC, rowid ASC');
-      setAccounts(
-        rawAccounts.map((r) => ({
-          id: r.id,
-          name: r.name,
-          institution: r.institution,
-          mask: r.mask ?? undefined,
-          type: r.type,
-          balance: Number(r.balance),
-          currency: r.currency,
-          includeInTotal: Boolean(r.include_in_total),
-          isPlaidConnected: Boolean(r.is_plaid_connected),
-          plaidAccountId: r.plaid_account_id ?? undefined,
-          plaidItemId: r.plaid_item_id ?? undefined,
-          color: r.color,
-          lastSyncedAt: r.last_synced_at ?? undefined,
-          ownerName: r.owner_name ?? undefined,
-          creditLimit: Number(r.credit_limit || 0),
-          closingDay: Number(r.closing_day || 0),
-          dueDay: Number(r.due_day || 0),
-          sortOrder: Number(r.sort_order ?? 0),
-        }))
-      );
+      const mappedAccounts: BankAccount[] = rawAccounts.map((r) => ({
+        id: r.id,
+        name: r.name,
+        institution: r.institution,
+        mask: r.mask ?? undefined,
+        type: r.type,
+        balance: Number(r.balance),
+        currency: r.currency,
+        includeInTotal: Boolean(r.include_in_total),
+        isPlaidConnected: Boolean(r.is_plaid_connected),
+        plaidAccountId: r.plaid_account_id ?? undefined,
+        plaidItemId: r.plaid_item_id ?? undefined,
+        color: r.color,
+        lastSyncedAt: r.last_synced_at ?? undefined,
+        ownerName: r.owner_name ?? undefined,
+        creditLimit: Number(r.credit_limit || 0),
+        closingDay: Number(r.closing_day || 0),
+        dueDay: Number(r.due_day || 0),
+        sortOrder: Number(r.sort_order ?? 0),
+      }));
+      setAccounts(mappedAccounts);
 
       const rawCategories = await db.getAllAsync<any>('SELECT * FROM categories ORDER BY name ASC');
       setCategories(
@@ -538,8 +537,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }));
       setRecurringItems(mappedRec);
 
-      // Programar notificaciones locales en Android para recurrentes, cuotas y préstamos
-      syncAllNotifications(mappedRec, mappedDebts, mappedLoans).catch(() => {});
+      // Programar notificaciones locales en Android para recurrentes, cuotas, préstamos y tarjetas
+      syncAllNotifications(mappedRec, mappedDebts, mappedLoans, mappedAccounts).catch(() => {});
     } finally {
       setLoading(false);
     }

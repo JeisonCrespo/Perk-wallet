@@ -55,6 +55,8 @@ import {
   Toggle,
 } from '../../src/ui/components';
 import { BottomSheet, CreditCardItem, FormLabel, OtherMoneyRow } from '../../src/ui/blocks';
+import { PayBeforeCutNote } from '../../src/ui/features';
+import { getNextMonthlyOccurrence } from '../../src/services/notificationService';
 
 const OWNER_QUICK_CHIPS = [
   'Mío (Ahorro)',
@@ -183,7 +185,13 @@ export default function AccountsScreen() {
   const earliestDueCreditId = useMemo(() => {
     const withDue = creditCards.filter((card) => (card.dueDay || 0) > 0);
     if (withDue.length === 0) return creditCards[0]?.id;
-    return withDue.sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99))[0]?.id;
+    return withDue
+      .slice()
+      .sort(
+        (a, b) =>
+          getNextMonthlyOccurrence(a.dueDay || 1).daysUntil -
+          getNextMonthlyOccurrence(b.dueDay || 1).daysUntil
+      )[0]?.id;
   }, [creditCards]);
 
   const mySavingsAccounts = useMemo(
@@ -439,6 +447,15 @@ export default function AccountsScreen() {
               const limit = card.creditLimit || 0;
               const used = Math.abs(card.balance);
               const ratio = limit > 0 ? used / limit : 0;
+              const amountToTenPct = limit > 0 ? used - limit * 0.1 : 0;
+              const cutInfo =
+                card.closingDay && card.closingDay > 0
+                  ? getNextMonthlyOccurrence(card.closingDay)
+                  : null;
+              const dueInfo =
+                card.dueDay && card.dueDay > 0
+                  ? getNextMonthlyOccurrence(card.dueDay)
+                  : null;
               return (
                 <CreditCardItem
                   key={card.id}
@@ -448,8 +465,17 @@ export default function AccountsScreen() {
                   limit={formatMoney(limit, cur, true)}
                   ratio={ratio}
                   cutDay={card.closingDay || '—'}
-                  dueDate={card.dueDay ? `día ${card.dueDay}` : 'sin definir'}
+                  dueDate={dueInfo ? dueInfo.label : 'sin definir'}
                   highlighted={card.id === earliestDueCreditId}
+                  note={
+                    amountToTenPct > 0 && cutInfo ? (
+                      <PayBeforeCutNote
+                        amount={formatMoney(amountToTenPct, cur)}
+                        cutDate={cutInfo.label}
+                        urgent={cutInfo.daysUntil <= 3}
+                      />
+                    ) : undefined
+                  }
                   onPress={() => {
                     setEditingCard(card);
                     setEditLimit(card.creditLimit ? String(card.creditLimit) : '');
