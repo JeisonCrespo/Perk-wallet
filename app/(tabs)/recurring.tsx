@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Alert, BackHandler, Pressable, ScrollView, Text } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   Bell,
@@ -20,6 +20,7 @@ import {
   LoanRecord,
   RecurrenceFrequency,
   RecurringItem,
+  SavingsGoal,
 } from '../../src/types/finance';
 import { BRAND_PRESETS, GENERAL_ICONS, SmartIcon } from '../../src/components/BrandIcon';
 import { AccountSelectorField, CategorySelectorField } from '../../src/components/PickerModal';
@@ -66,7 +67,8 @@ import {
   Toggle,
 } from '../../src/ui/components';
 import { BottomSheet, FormLabel, InstallmentCard } from '../../src/ui/blocks';
-import { usePrivacy } from '../../src/ui/features';
+import { GoalCard, usePrivacy } from '../../src/ui/features';
+import { computeGoalMetrics } from '../../src/utils/goalMetrics';
 
 type ControlSubTab = 'recurring' | 'debts' | 'loans' | 'goals';
 
@@ -122,6 +124,7 @@ export default function ControlScreen() {
     categoryMap,
     loans,
     savingsGoals,
+    goalContributions,
     installmentDebts,
     isOtherPersonAccount,
     addRecurringItem,
@@ -141,6 +144,7 @@ export default function ControlScreen() {
     registerInstallmentPayment,
     deleteInstallmentDebt,
     addSavingsGoal,
+    updateSavingsGoal,
     updateSavingsGoalAmount,
     deleteSavingsGoal,
     userProfile,
@@ -155,7 +159,19 @@ export default function ControlScreen() {
     }, [])
   );
 
+  const params = useLocalSearchParams<{ tab?: string }>();
   const [subTab, setSubTab] = useState<ControlSubTab>('recurring');
+
+  useEffect(() => {
+    if (
+      params.tab === 'recurring' ||
+      params.tab === 'debts' ||
+      params.tab === 'loans' ||
+      params.tab === 'goals'
+    ) {
+      setSubTab(params.tab);
+    }
+  }, [params.tab]);
 
   const currencyAccounts = useMemo(
     () => accounts.filter((a) => (a.currency || 'USD') === cur),
@@ -282,13 +298,38 @@ export default function ControlScreen() {
 
   // --- Estados Metas ---
   const [showGoalModal, setShowGoalModal] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<SavingsGoal | null>(null);
+  const [selectedGoalMenu, setSelectedGoalMenu] = useState<SavingsGoal | null>(null);
   const [goalTitle, setGoalTitle] = useState('');
   const [goalTarget, setGoalTarget] = useState('');
   const [goalSaved, setGoalSaved] = useState('');
+  const [goalTargetDate, setGoalTargetDate] = useState('');
   const [goalIcon, setGoalIcon] = useState('mci:piggy-bank-outline');
   const [goalColor, setGoalColor] = useState(DEFAULT_CATEGORY_COLOR);
   const [contributingGoalId, setContributingGoalId] = useState<string | null>(null);
   const [goalContributionInput, setGoalContributionInput] = useState('');
+
+  const openNewGoalModal = () => {
+    setEditingGoal(null);
+    setGoalTitle('');
+    setGoalTarget('');
+    setGoalSaved('');
+    setGoalTargetDate('');
+    setGoalIcon('mci:piggy-bank-outline');
+    setGoalColor(DEFAULT_CATEGORY_COLOR);
+    setShowGoalModal(true);
+  };
+
+  const openEditGoalModal = (goal: SavingsGoal) => {
+    setEditingGoal(goal);
+    setGoalTitle(goal.title);
+    setGoalTarget(String(goal.targetAmount));
+    setGoalSaved(String(goal.savedAmount));
+    setGoalTargetDate(goal.targetDate || goal.deadline || '');
+    setGoalIcon(goal.icon);
+    setGoalColor(goal.color);
+    setShowGoalModal(true);
+  };
 
   const openAddRecurringModal = () => {
     setEditingRecurring(null);
@@ -557,16 +598,25 @@ export default function ControlScreen() {
     const saved = parseFloat(goalSaved) || 0;
     if (!goalTitle.trim() || !target || target <= 0) return;
 
-    await addSavingsGoal({
+    const payload = {
       title: goalTitle.trim(),
       targetAmount: target,
       savedAmount: saved,
       color: goalColor,
       icon: goalIcon,
-    });
+      targetDate: goalTargetDate.trim() || undefined,
+    };
+
+    if (editingGoal) {
+      await updateSavingsGoal(editingGoal.id, payload);
+    } else {
+      await addSavingsGoal(payload);
+    }
+    setEditingGoal(null);
     setGoalTitle('');
     setGoalTarget('');
     setGoalSaved('');
+    setGoalTargetDate('');
     setShowGoalModal(false);
   };
 
@@ -651,7 +701,7 @@ export default function ControlScreen() {
     if (subTab === 'recurring') openAddRecurringModal();
     else if (subTab === 'debts') openNewDebtModal();
     else if (subTab === 'loans') openNewLoanModal();
-    else setShowGoalModal(true);
+    else openNewGoalModal();
   };
 
   return (
@@ -1003,7 +1053,7 @@ export default function ControlScreen() {
                 count={savingsGoals.length}
                 countTone="primary"
                 actionLabel="Nueva"
-                onAction={() => setShowGoalModal(true)}
+                onAction={openNewGoalModal}
               />
             }
           >
@@ -1015,51 +1065,23 @@ export default function ControlScreen() {
               />
             ) : (
               savingsGoals.map((goal) => {
-                const ratio =
-                  goal.targetAmount > 0 ? Math.min(1, goal.savedAmount / goal.targetAmount) : 0;
-                const missing = Math.max(0, goal.targetAmount - goal.savedAmount);
+                const metrics = computeGoalMetrics(goal, goalContributions, cur, mask);
                 return (
-                  <Card key={goal.id} style={{ gap: 12 }}>
-                    <ListRow
-                      minHeight={48}
-                      left={
-                        <SmartIcon
-                          iconName={goal.icon}
-                          color={goal.color}
-                        />
-                      }
-                      title={goal.title}
-                      subtitle={
-                        missing === 0
-                          ? 'Meta completada'
-                          : `Faltan ${mask(formatMoney(missing, cur))}`
-                      }
-                      right={
-                        <Amount
-                          formatted={mask(`${formatMoney(goal.savedAmount, cur)} / ${formatMoney(goal.targetAmount, cur)}`)}
-                          kind="income"
-                        />
-                      }
-                    />
-                    <ProgressBar value={ratio} color={goal.color} />
-                    <Row gap={S.tileGap}>
-                      <Button
-                        label="Abonar a esta meta"
-                        icon={Plus}
-                        flex
-                        onPress={() => {
-                          setContributingGoalId(goal.id);
-                          setGoalContributionInput('');
-                        }}
-                      />
-                      <IconButton
-                        icon={Trash2}
-                        label="Eliminar meta"
-                        variant="alt"
-                        onPress={() => deleteSavingsGoal(goal.id)}
-                      />
-                    </Row>
-                  </Card>
+                  <GoalCard
+                    key={goal.id}
+                    title={goal.title}
+                    saved={mask(formatMoney(goal.savedAmount, cur))}
+                    target={mask(formatMoney(goal.targetAmount, cur))}
+                    ratio={metrics.ratio}
+                    perWeek={metrics.perWeek}
+                    dueDate={metrics.dueDate}
+                    status={metrics.status}
+                    onAdd={() => {
+                      setContributingGoalId(goal.id);
+                      setGoalContributionInput('');
+                    }}
+                    onPress={() => setSelectedGoalMenu(goal)}
+                  />
                 );
               })
             )}
@@ -1708,13 +1730,16 @@ export default function ControlScreen() {
         </BottomSheet>
       ) : null}
 
-      {/* Hoja inferior: Nueva Meta */}
+      {/* Hoja inferior: Nueva / Editar Meta */}
       {showGoalModal ? (
         <BottomSheet
           visible={showGoalModal}
-          title="Nueva meta de ahorro"
-          onClose={() => setShowGoalModal(false)}
-          footer={<Button label="Crear meta" onPress={handleSaveGoal} />}
+          title={editingGoal ? 'Editar meta de ahorro' : 'Nueva meta de ahorro'}
+          onClose={() => {
+            setEditingGoal(null);
+            setShowGoalModal(false);
+          }}
+          footer={<Button label={editingGoal ? 'Guardar cambios' : 'Crear meta'} onPress={handleSaveGoal} />}
         >
           <ListGroup>
             <FormRow label="Nombre">
@@ -1740,6 +1765,14 @@ export default function ControlScreen() {
                 onChangeText={setGoalSaved}
               />
             </FormRow>
+            <FormRow label="Fecha">
+              <DateField
+                value={goalTargetDate}
+                onChange={setGoalTargetDate}
+                placeholder="Sin fecha límite (opcional)"
+                title="Fecha objetivo de la meta"
+              />
+            </FormRow>
           </ListGroup>
           <FormLabel>Color</FormLabel>
           <ColorSwatchRow
@@ -1758,6 +1791,45 @@ export default function ControlScreen() {
               </Pressable>
             ))}
           </ChipRow>
+        </BottomSheet>
+      ) : null}
+
+      {/* Hoja inferior: Acciones de Meta */}
+      {selectedGoalMenu ? (
+        <BottomSheet
+          visible={selectedGoalMenu !== null}
+          title={selectedGoalMenu.title}
+          onClose={() => setSelectedGoalMenu(null)}
+        >
+          <OptionRow
+            left={<IconTile icon={Plus} tone="primary" />}
+            title="Abonar a esta meta"
+            onPress={() => {
+              const g = selectedGoalMenu;
+              setSelectedGoalMenu(null);
+              setContributingGoalId(g.id);
+              setGoalContributionInput('');
+            }}
+          />
+          <OptionRow
+            left={<IconTile icon={Edit3} tone="info" />}
+            title="Editar meta"
+            onPress={() => {
+              const g = selectedGoalMenu;
+              setSelectedGoalMenu(null);
+              openEditGoalModal(g);
+            }}
+          />
+          <OptionRow
+            left={<IconTile icon={Trash2} tone="danger" />}
+            title="Eliminar meta"
+            danger
+            onPress={() => {
+              const gid = selectedGoalMenu.id;
+              setSelectedGoalMenu(null);
+              deleteSavingsGoal(gid);
+            }}
+          />
         </BottomSheet>
       ) : null}
 

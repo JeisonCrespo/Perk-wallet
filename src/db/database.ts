@@ -93,7 +93,8 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       saved_amount REAL NOT NULL DEFAULT 0,
       color TEXT NOT NULL,
       icon TEXT NOT NULL,
-      deadline TEXT
+      deadline TEXT,
+      target_date TEXT
     );
 
     CREATE TABLE IF NOT EXISTS goal_contributions (
@@ -240,6 +241,11 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
     try { await db.execAsync(`ALTER TABLE transactions ADD COLUMN remit_rate REAL;`); } catch {}
     await seedDefaultCategoriesOnly(db);
     await db.execAsync('PRAGMA user_version = 3;');
+  }
+
+  if (currentVersion < 4) {
+    try { await db.execAsync(`ALTER TABLE savings_goals ADD COLUMN target_date TEXT;`); } catch {}
+    await db.execAsync('PRAGMA user_version = 4;');
   }
 
   const initializedFlag = await db.getFirstAsync<{ value: string }>(

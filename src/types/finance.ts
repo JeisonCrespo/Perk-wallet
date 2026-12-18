@@ -77,6 +77,7 @@ export interface SavingsGoal {
   color: string;
   icon: string;
   deadline?: string;
+  targetDate?: string; // Fecha objetivo (YYYY-MM-DD)
 }
 
 export interface GoalContribution {

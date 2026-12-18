@@ -109,6 +109,7 @@ interface FinanceContextType {
   getBudgetSpentAmount: (budget: MonthlyBudgetItem) => number;
   // Metas de Ahorro (Savings Goals)
   addSavingsGoal: (goal: Omit<SavingsGoal, 'id'>) => Promise<void>;
+  updateSavingsGoal: (goalId: string, updates: Omit<SavingsGoal, 'id'>) => Promise<void>;
   updateSavingsGoalAmount: (goalId: string, deltaAmount: number) => Promise<void>;
   deleteSavingsGoal: (goalId: string) => Promise<void>;
   // Préstamos y Deudas (Me deben / Yo debo)
@@ -479,6 +480,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           color: g.color,
           icon: g.icon,
           deadline: g.deadline ?? undefined,
+          targetDate: g.target_date ?? g.deadline ?? undefined,
         }))
       );
 
@@ -1135,9 +1137,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const addSavingsGoal = async (goal: Omit<SavingsGoal, 'id'>) => {
     const db = await getDb();
     const id = `goal-${Date.now()}`;
+    const targetDate = goal.targetDate || goal.deadline || null;
     await db.runAsync(
-      `INSERT INTO savings_goals (id, title, target_amount, saved_amount, color, icon, deadline)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO savings_goals (id, title, target_amount, saved_amount, color, icon, deadline, target_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         goal.title.trim(),
@@ -1145,7 +1148,29 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         goal.savedAmount || 0,
         goal.color,
         goal.icon,
-        goal.deadline || null,
+        targetDate,
+        targetDate,
+      ]
+    );
+    await refreshAll();
+  };
+
+  const updateSavingsGoal = async (goalId: string, updates: Omit<SavingsGoal, 'id'>) => {
+    const db = await getDb();
+    const targetDate = updates.targetDate || updates.deadline || null;
+    await db.runAsync(
+      `UPDATE savings_goals
+       SET title = ?, target_amount = ?, saved_amount = ?, color = ?, icon = ?, deadline = ?, target_date = ?
+       WHERE id = ?`,
+      [
+        updates.title.trim(),
+        updates.targetAmount,
+        updates.savedAmount || 0,
+        updates.color,
+        updates.icon,
+        targetDate,
+        targetDate,
+        goalId,
       ]
     );
     await refreshAll();
@@ -2210,10 +2235,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
 
     for (const g of parsed.savingsGoals || []) {
+      const targetDate = g.targetDate ?? g.deadline ?? null;
       await db.runAsync(
-        `INSERT INTO savings_goals (id, title, target_amount, saved_amount, color, icon, deadline)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [g.id, g.title, g.targetAmount, g.savedAmount || 0, g.color, g.icon, g.deadline ?? null]
+        `INSERT INTO savings_goals (id, title, target_amount, saved_amount, color, icon, deadline, target_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [g.id, g.title, g.targetAmount, g.savedAmount || 0, g.color, g.icon, targetDate, targetDate]
       );
     }
 
@@ -2433,6 +2459,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       deleteMonthlyBudget,
       getBudgetSpentAmount,
       addSavingsGoal,
+      updateSavingsGoal,
       updateSavingsGoalAmount,
       deleteSavingsGoal,
       addLoanRecord,

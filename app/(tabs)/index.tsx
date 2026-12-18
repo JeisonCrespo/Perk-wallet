@@ -43,6 +43,7 @@ import { DateField, DatePickerModal } from '../../src/components/DatePickerModal
 import { OnboardingView } from '../../src/components/OnboardingView';
 import { CalendarHistorySheet } from '../../src/components/CalendarHistorySheet';
 import { MonthSummarySheet, getPreviousYearMonth } from '../../src/components/MonthSummarySheet';
+import { computeGoalMetrics } from '../../src/utils/goalMetrics';
 import { formatMoney, POPULAR_CURRENCIES } from '../../src/constants/currencies';
 import { S, T, useUI } from '../../src/ui/theme';
 import {
@@ -88,7 +89,7 @@ import {
   RunwayCard,
   TransactionItem,
 } from '../../src/ui/blocks';
-import { PrivacyEye, usePrivacy } from '../../src/ui/features';
+import { GoalCard, PrivacyEye, usePrivacy } from '../../src/ui/features';
 
 function getCategoryLucideIcon(catId: string, type: string): LucideIcon {
   switch (catId) {
@@ -173,6 +174,7 @@ export default function DashboardScreen() {
     categoryMap,
     transactions,
     recurringItems,
+    savingsGoals,
     goalContributions,
     includedTotalBalance,
     ownSavingsBalance,
@@ -189,6 +191,7 @@ export default function DashboardScreen() {
     confirmRecurringItem,
     postponeRecurringItem,
     skipRecurringCycle,
+    updateSavingsGoalAmount,
     userProfile,
     updateUserProfile,
     hasCompletedOnboarding,
@@ -200,6 +203,8 @@ export default function DashboardScreen() {
   const cur = userProfile.currency || 'USD';
   const [showCurrencyModal, setShowCurrencyModal] = useState(false);
   const [showMonthSummaryModal, setShowMonthSummaryModal] = useState(false);
+  const [contributingGoalId, setContributingGoalId] = useState<string | null>(null);
+  const [goalContributionInput, setGoalContributionInput] = useState('');
   const autoMonthCheckedRef = useRef(false);
 
   const prevMonthYM = useMemo(() => {
@@ -775,6 +780,45 @@ export default function DashboardScreen() {
                 router.push({ pathname: '/(tabs)/analytics', params: { tab: 'runway' } })
               }
             />
+
+            {savingsGoals.length > 0 ? (
+              <Section
+                header={
+                  <SectionHeader
+                    title="Mis metas"
+                    count={savingsGoals.length}
+                    countTone="primary"
+                    actionLabel="Ver todo"
+                    onAction={() =>
+                      router.push({ pathname: '/(tabs)/recurring', params: { tab: 'goals' } })
+                    }
+                  />
+                }
+              >
+                {savingsGoals.slice(0, 2).map((goal) => {
+                  const metrics = computeGoalMetrics(goal, goalContributions, cur, mask);
+                  return (
+                    <GoalCard
+                      key={goal.id}
+                      title={goal.title}
+                      saved={mask(formatMoney(goal.savedAmount, cur))}
+                      target={mask(formatMoney(goal.targetAmount, cur))}
+                      ratio={metrics.ratio}
+                      perWeek={metrics.perWeek}
+                      dueDate={metrics.dueDate}
+                      status={metrics.status}
+                      onAdd={() => {
+                        setContributingGoalId(goal.id);
+                        setGoalContributionInput('');
+                      }}
+                      onPress={() =>
+                        router.push({ pathname: '/(tabs)/recurring', params: { tab: 'goals' } })
+                      }
+                    />
+                  );
+                })}
+              </Section>
+            ) : null}
 
             <Section
               header={
@@ -1441,6 +1485,38 @@ export default function DashboardScreen() {
         currency={cur}
         onSelectTransaction={handleOpenTx}
       />
+
+      {/* Hoja inferior: Abonar rápido a meta */}
+      {contributingGoalId ? (
+        <BottomSheet
+          visible={Boolean(contributingGoalId)}
+          title="Abonar a meta de ahorro"
+          onClose={() => setContributingGoalId(null)}
+          footer={
+            <Button
+              label="Sumar al ahorro"
+              onPress={async () => {
+                const amt = parseFloat(goalContributionInput.replace(',', '.'));
+                if (!isNaN(amt) && amt !== 0) {
+                  await updateSavingsGoalAmount(contributingGoalId, amt);
+                }
+                setContributingGoalId(null);
+              }}
+            />
+          }
+        >
+          <ListGroup>
+            <FormRow label="Monto">
+              <FormInput
+                placeholder="Ej. 100.00"
+                keyboardType="decimal-pad"
+                value={goalContributionInput}
+                onChangeText={setGoalContributionInput}
+              />
+            </FormRow>
+          </ListGroup>
+        </BottomSheet>
+      ) : null}
 
       {/* Hoja inferior: Cierre de mes */}
       <MonthSummarySheet
