@@ -40,6 +40,7 @@ import { AccountSelectorField, CategorySelectorField } from '../../src/component
 import { DateField, DatePickerModal } from '../../src/components/DatePickerModal';
 import { OnboardingView } from '../../src/components/OnboardingView';
 import { CalendarHistorySheet } from '../../src/components/CalendarHistorySheet';
+import { MonthSummarySheet, getPreviousYearMonth } from '../../src/components/MonthSummarySheet';
 import { formatMoney, POPULAR_CURRENCIES } from '../../src/constants/currencies';
 import { S, T, useUI } from '../../src/ui/theme';
 import {
@@ -144,12 +145,14 @@ export default function DashboardScreen() {
   const { hidden, mask } = usePrivacy();
   const screenContentStyle = useScreenContainerStyle(S.section);
   const {
+    loading,
     accounts,
     categories,
     accountMap,
     categoryMap,
     transactions,
     recurringItems,
+    goalContributions,
     includedTotalBalance,
     ownSavingsBalance,
     otherPeopleTotalBalance,
@@ -169,10 +172,35 @@ export default function DashboardScreen() {
     updateUserProfile,
     hasCompletedOnboarding,
     setHasCompletedOnboarding,
+    lastMonthSummary,
+    markMonthSummaryShown,
   } = useFinance();
 
   const cur = userProfile.currency || 'USD';
   const [showCurrencyModal, setShowCurrencyModal] = useState(false);
+  const [showMonthSummaryModal, setShowMonthSummaryModal] = useState(false);
+  const autoMonthCheckedRef = useRef(false);
+
+  const prevMonthYM = useMemo(() => {
+    const now = new Date();
+    const curYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return getPreviousYearMonth(curYM);
+  }, []);
+
+  useEffect(() => {
+    if (loading || !hasCompletedOnboarding || autoMonthCheckedRef.current) return;
+    if (lastMonthSummary === prevMonthYM) {
+      autoMonthCheckedRef.current = true;
+      return;
+    }
+    const hasPrevActivity =
+      transactions.some((t) => t.date && t.date.startsWith(prevMonthYM)) ||
+      goalContributions.some((gc) => gc.date && gc.date.startsWith(prevMonthYM));
+    autoMonthCheckedRef.current = true;
+    if (hasPrevActivity) {
+      setShowMonthSummaryModal(true);
+    }
+  }, [loading, hasCompletedOnboarding, lastMonthSummary, prevMonthYM, transactions, goalContributions]);
 
   const scrollRef = useRef<SectionList<Transaction, DaySection> | null>(null);
 
@@ -1251,6 +1279,24 @@ export default function DashboardScreen() {
         categoryMap={categoryMap}
         currency={cur}
         onSelectTransaction={handleOpenTx}
+      />
+
+      {/* Hoja inferior: Cierre de mes */}
+      <MonthSummarySheet
+        visible={showMonthSummaryModal}
+        yearMonth={prevMonthYM}
+        onClose={() => {
+          setShowMonthSummaryModal(false);
+          markMonthSummaryShown(prevMonthYM);
+        }}
+        onViewDetail={() => {
+          setShowMonthSummaryModal(false);
+          markMonthSummaryShown(prevMonthYM);
+          router.push({
+            pathname: '/(tabs)/analytics',
+            params: { tab: 'chart', month: prevMonthYM },
+          });
+        }}
       />
 
       <OnboardingView

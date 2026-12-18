@@ -95,6 +95,13 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       deadline TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS goal_contributions (
+      id TEXT PRIMARY KEY NOT NULL,
+      goal_id TEXT NOT NULL,
+      amount REAL NOT NULL,
+      date TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS loans (
       id TEXT PRIMARY KEY NOT NULL,
       person_name TEXT NOT NULL,
@@ -210,6 +217,19 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
 
     await seedDefaultCategoriesOnly(db);
     await db.execAsync('PRAGMA user_version = 1;');
+  }
+
+  if (currentVersion < 2) {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS goal_contributions (
+        id TEXT PRIMARY KEY NOT NULL,
+        goal_id TEXT NOT NULL,
+        amount REAL NOT NULL,
+        date TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_goal_contributions_date ON goal_contributions(date);
+    `);
+    await db.execAsync('PRAGMA user_version = 2;');
   }
 
   const initializedFlag = await db.getFirstAsync<{ value: string }>(

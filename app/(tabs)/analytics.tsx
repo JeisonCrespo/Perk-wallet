@@ -5,6 +5,7 @@ import { Coffee, Compass, Edit3, Plus, ShieldCheck, Trash2 } from 'lucide-react-
 import { useFinance } from '../../src/context/FinanceContext';
 import { GENERAL_ICONS, SmartIcon } from '../../src/components/BrandIcon';
 import { CategorySelectorField } from '../../src/components/PickerModal';
+import { MonthSummarySheet } from '../../src/components/MonthSummarySheet';
 import { CategoryBreakdown } from '../../src/types/finance';
 import { formatMoney } from '../../src/constants/currencies';
 import { CATEGORY_COLOR_PALETTE, DEFAULT_CATEGORY_COLOR } from '../../src/constants/palette';
@@ -86,15 +87,19 @@ export default function AnalyticsAndBudgetsScreen() {
 
   const cur = userProfile.currency || 'USD';
 
-  const params = useLocalSearchParams<{ tab?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; month?: string }>();
   const [viewMode, setViewMode] = useState<'chart' | 'budgets' | 'runway'>('chart');
+  const [showMonthSummary, setShowMonthSummary] = useState(false);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
 
   useEffect(() => {
     if (params.tab === 'budgets' || params.tab === 'chart' || params.tab === 'runway') {
       setViewMode(params.tab);
     }
-  }, [params.tab]);
+    if (params.month) {
+      setSelectedMonth(params.month);
+    }
+  }, [params.tab, params.month]);
 
   useFocusEffect(
     useCallback(() => {
@@ -122,13 +127,18 @@ export default function AnalyticsAndBudgetsScreen() {
   const availableMonths = useMemo(() => {
     const set = new Set<string>();
     set.add(today.slice(0, 7));
+    if (params.month && params.month !== 'all') {
+      set.add(params.month);
+    }
     for (const t of transactions) {
       if (t.date && t.date.length >= 7) {
         set.add(t.date.slice(0, 7));
       }
     }
     return ['all', ...Array.from(set).sort().reverse()];
-  }, [transactions, today]);
+  }, [transactions, today, params.month]);
+
+  const summaryTargetMonth = selectedMonth === 'all' ? today.slice(0, 7) : selectedMonth;
 
   const monthIndex = Math.max(0, availableMonths.indexOf(selectedMonth));
 
@@ -378,12 +388,15 @@ export default function AnalyticsAndBudgetsScreen() {
         <ScreenHeader
           title="Presupuesto"
           right={
-            <IconButton
-              icon={Plus}
-              label="Nuevo presupuesto"
-              variant="primary"
-              onPress={handleOpenNewBudget}
-            />
+            <Row gap={8}>
+              <Chip label="Resumen del mes" onPress={() => setShowMonthSummary(true)} />
+              <IconButton
+                icon={Plus}
+                label="Nuevo presupuesto"
+                variant="primary"
+                onPress={handleOpenNewBudget}
+              />
+            </Row>
           }
         />
 
@@ -750,6 +763,17 @@ export default function AnalyticsAndBudgetsScreen() {
           </ListGroup>
         </BottomSheet>
       ) : null}
+      {/* Hoja inferior: Resumen del mes */}
+      <MonthSummarySheet
+        visible={showMonthSummary}
+        yearMonth={summaryTargetMonth}
+        onClose={() => setShowMonthSummary(false)}
+        onViewDetail={() => {
+          setSelectedMonth(summaryTargetMonth);
+          setViewMode('chart');
+          setShowMonthSummary(false);
+        }}
+      />
     </>
   );
 }

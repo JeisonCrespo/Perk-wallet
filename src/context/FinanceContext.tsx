@@ -5,6 +5,7 @@ import {
   BankAccount,
   Category,
   CategoryBreakdown,
+  GoalContribution,
   InstallmentDebt,
   LoanRecord,
   MonthlyBudgetItem,
@@ -32,6 +33,7 @@ export interface AppBackupPayload {
   recurringItems: RecurringItem[];
   monthlyBudgets?: MonthlyBudgetItem[];
   savingsGoals?: SavingsGoal[];
+  goalContributions?: GoalContribution[];
   loans?: LoanRecord[];
   installmentDebts?: InstallmentDebt[];
 }
@@ -53,6 +55,7 @@ interface FinanceContextType {
   recurringItems: RecurringItem[];
   monthlyBudgets: MonthlyBudgetItem[];
   savingsGoals: SavingsGoal[];
+  goalContributions: GoalContribution[];
   loans: LoanRecord[];
   installmentDebts: InstallmentDebt[];
   lastDriveBackupAt: string | null;
@@ -213,11 +216,13 @@ interface FinanceContextType {
   securitySettings: SecuritySettings;
   biometricUnlock: boolean;
   privacyMode: boolean;
+  lastMonthSummary: string;
   hasCompletedOnboarding: boolean;
   updateUserProfile: (profile: Partial<UserProfile>) => Promise<void>;
   updateSecuritySettings: (settings: Partial<SecuritySettings>) => Promise<void>;
   setBiometricUnlock: (enabled: boolean) => Promise<void>;
   setPrivacyMode: (enabled: boolean) => Promise<void>;
+  markMonthSummaryShown: (yearMonth: string) => Promise<void>;
   setHasCompletedOnboarding: (completed: boolean) => Promise<void>;
   loginUser: (name: string, email: string) => Promise<void>;
   logoutUser: () => Promise<void>;
@@ -262,6 +267,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [recurringItems, setRecurringItems] = useState<RecurringItem[]>([]);
   const [monthlyBudgets, setMonthlyBudgets] = useState<MonthlyBudgetItem[]>([]);
   const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>([]);
+  const [goalContributions, setGoalContributions] = useState<GoalContribution[]>([]);
   const [loans, setLoans] = useState<LoanRecord[]>([]);
   const [installmentDebts, setInstallmentDebts] = useState<InstallmentDebt[]>([]);
   const [lastDriveBackupAt, setLastDriveBackupAtState] = useState<string | null>(null);
@@ -274,6 +280,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [securitySettings, setSecuritySettings] = useState<SecuritySettings>(DEFAULT_SECURITY_SETTINGS);
   const [biometricUnlock, setBiometricUnlockState] = useState(false);
   const [privacyMode, setPrivacyModeState] = useState(false);
+  const [lastMonthSummary, setLastMonthSummaryState] = useState('');
   const [hasCompletedOnboarding, setHasCompletedOnboardingState] = useState(true);
 
   const refreshAll = useCallback(async () => {
@@ -347,6 +354,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const privacyRaw = settingsMap.get('privacy_mode');
       if (privacyRaw !== undefined) {
         setPrivacyModeState(privacyRaw === '1');
+      }
+
+      const lastSummaryRaw = settingsMap.get('last_month_summary');
+      if (lastSummaryRaw !== undefined) {
+        setLastMonthSummaryState(lastSummaryRaw);
       }
 
       const onboardingRaw = settingsMap.get('has_completed_onboarding');
@@ -465,6 +477,16 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           color: g.color,
           icon: g.icon,
           deadline: g.deadline ?? undefined,
+        }))
+      );
+
+      const rawGoalContrib = await db.getAllAsync<any>('SELECT * FROM goal_contributions ORDER BY date DESC, rowid DESC');
+      setGoalContributions(
+        rawGoalContrib.map((gc) => ({
+          id: gc.id,
+          goalId: gc.goal_id,
+          amount: Number(gc.amount || 0),
+          date: gc.date,
         }))
       );
 
@@ -1051,6 +1073,15 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     );
   }, []);
 
+  const markMonthSummaryShown = useCallback(async (yearMonth: string) => {
+    setLastMonthSummaryState(yearMonth);
+    const db = await getDb();
+    await db.runAsync(
+      "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('last_month_summary', ?)",
+      [yearMonth]
+    );
+  }, []);
+
   const setHasCompletedOnboarding = async (completed: boolean) => {
     setHasCompletedOnboardingState(completed);
     const db = await getDb();
@@ -1119,11 +1150,20 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       `UPDATE savings_goals SET saved_amount = MAX(0, saved_amount + ?) WHERE id = ?`,
       [deltaAmount, goalId]
     );
+    if (deltaAmount > 0) {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const contribId = `gc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      await db.runAsync(
+        `INSERT INTO goal_contributions (id, goal_id, amount, date) VALUES (?, ?, ?, ?)`,
+        [contribId, goalId, deltaAmount, todayStr]
+      );
+    }
     await refreshAll();
   };
 
   const deleteSavingsGoal = async (goalId: string) => {
     const db = await getDb();
+    await db.runAsync(`DELETE FROM goal_contributions WHERE goal_id = ?`, [goalId]);
     await db.runAsync(`DELETE FROM savings_goals WHERE id = ?`, [goalId]);
     await refreshAll();
   };
@@ -2016,6 +2056,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       DELETE FROM accounts;
       DELETE FROM monthly_budgets;
       DELETE FROM savings_goals;
+      DELETE FROM goal_contributions;
       DELETE FROM loans;
       DELETE FROM installment_debts;
     `);
@@ -2033,6 +2074,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       recurringItems,
       monthlyBudgets,
       savingsGoals,
+      goalContributions,
       loans,
       installmentDebts,
     };
@@ -2053,6 +2095,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       DELETE FROM categories;
       DELETE FROM monthly_budgets;
       DELETE FROM savings_goals;
+      DELETE FROM goal_contributions;
       DELETE FROM loans;
       DELETE FROM installment_debts;
     `);
@@ -2151,6 +2194,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         `INSERT INTO savings_goals (id, title, target_amount, saved_amount, color, icon, deadline)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [g.id, g.title, g.targetAmount, g.savedAmount || 0, g.color, g.icon, g.deadline ?? null]
+      );
+    }
+
+    for (const gc of parsed.goalContributions || []) {
+      await db.runAsync(
+        `INSERT INTO goal_contributions (id, goal_id, amount, date) VALUES (?, ?, ?, ?)`,
+        [gc.id, gc.goalId, gc.amount || 0, gc.date]
       );
     }
 
@@ -2330,6 +2380,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       recurringItems,
       monthlyBudgets,
       savingsGoals,
+      goalContributions,
       loans,
       installmentDebts,
       lastDriveBackupAt,
@@ -2391,11 +2442,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       securitySettings,
       biometricUnlock,
       privacyMode,
+      lastMonthSummary,
       hasCompletedOnboarding,
       updateUserProfile,
       updateSecuritySettings,
       setBiometricUnlock,
       setPrivacyMode,
+      markMonthSummaryShown,
       setHasCompletedOnboarding,
       loginUser,
       logoutUser,
@@ -2421,6 +2474,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       recurringItems,
       monthlyBudgets,
       savingsGoals,
+      goalContributions,
       loans,
       installmentDebts,
       lastDriveBackupAt,
@@ -2437,12 +2491,14 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       securitySettings,
       biometricUnlock,
       privacyMode,
+      lastMonthSummary,
       hasCompletedOnboarding,
       isDriveConnected,
       driveEmail,
       autoDriveBackupEnabled,
       refreshAll,
       setPrivacyMode,
+      markMonthSummaryShown,
     ]
   );
 

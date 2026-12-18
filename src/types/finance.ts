@@ -79,6 +79,13 @@ export interface SavingsGoal {
   deadline?: string;
 }
 
+export interface GoalContribution {
+  id: string;
+  goalId: string;
+  amount: number;
+  date: string; // YYYY-MM-DD
+}
+
 export type LoanDirection = 'lent' | 'borrowed'; // 'lent' = Presté (Me deben) | 'borrowed' = Pedí prestado (Yo debo)
 
 export interface LoanRecord {
