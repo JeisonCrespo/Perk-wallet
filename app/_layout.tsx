@@ -1,11 +1,32 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { FinanceProvider } from '../src/context/FinanceContext';
+import * as SplashScreen from 'expo-splash-screen';
+import {
+  useFonts,
+  Inter_400Regular,
+  Inter_600SemiBold,
+  Inter_700Bold,
+} from '@expo-google-fonts/inter';
+import {
+  SpaceGrotesk_600SemiBold,
+  SpaceGrotesk_700Bold,
+} from '@expo-google-fonts/space-grotesk';
+import { FinanceProvider, useFinance } from '../src/context/FinanceContext';
 import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
 
-function RootNavigation() {
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+function RootNavigation({ fontsReady }: { fontsReady: boolean }) {
   const { isDark } = useTheme();
+  const { loading } = useFinance();
+
+  useEffect(() => {
+    if (fontsReady && !loading) {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [fontsReady, loading]);
+
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
@@ -17,10 +38,22 @@ function RootNavigation() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    Inter_400Regular,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    SpaceGrotesk_600SemiBold,
+    SpaceGrotesk_700Bold,
+  });
+
+  if (!fontsLoaded && !fontError) {
+    return null;
+  }
+
   return (
     <ThemeProvider>
       <FinanceProvider>
-        <RootNavigation />
+        <RootNavigation fontsReady={fontsLoaded || Boolean(fontError)} />
       </FinanceProvider>
     </ThemeProvider>
   );

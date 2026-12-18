@@ -8,7 +8,7 @@ import {
   Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../context/ThemeContext';
+import { useTheme, FONTS } from '../context/ThemeContext';
 
 const MONTH_NAMES = [
   'Enero',
@@ -225,8 +225,8 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
           {/* Header */}
           <View style={styles.headerRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="calendar" size={20} color={isDark ? '#38BDF8' : '#0284C7'} />
-              <Text style={[styles.headerTitle, { color: colors.text }]}>{title}</Text>
+              <Ionicons name="calendar" size={20} color={colors.primary} />
+              <Text style={[styles.headerTitle, { color: colors.text, fontFamily: FONTS.bodyBold }]}>{title}</Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Ionicons name="close" size={22} color={colors.textMuted} />
@@ -247,13 +247,14 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                 style={[
                   styles.presetChip,
                   {
-                    backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
-                    borderColor: isDark ? '#334155' : '#E2E8F0',
+                    backgroundColor: colors.surfaceAlt,
+                    borderColor: colors.border,
+                    borderRadius: 14,
                   },
                 ]}
                 onPress={p.action}
               >
-                <Text style={[styles.presetText, { color: isDark ? '#E2E8F0' : '#334155' }]}>
+                <Text style={[styles.presetText, { color: colors.text, fontFamily: FONTS.bodySemi }]}>
                   {p.label}
                 </Text>
               </TouchableOpacity>
@@ -264,18 +265,18 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
           <View style={styles.monthNavRow}>
             <TouchableOpacity
               onPress={handlePrevMonth}
-              style={[styles.navArrow, { borderColor: isDark ? '#334155' : '#E2E8F0' }]}
+              style={[styles.navArrow, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}
             >
               <Ionicons name="chevron-back" size={18} color={colors.text} />
             </TouchableOpacity>
 
-            <Text style={[styles.monthLabel, { color: colors.text }]}>
+            <Text style={[styles.monthLabel, { color: colors.text, fontFamily: FONTS.bodyBold }]}>
               {MONTH_NAMES[currentMonth]} {currentYear}
             </Text>
 
             <TouchableOpacity
               onPress={handleNextMonth}
-              style={[styles.navArrow, { borderColor: isDark ? '#334155' : '#E2E8F0' }]}
+              style={[styles.navArrow, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}
             >
               <Ionicons name="chevron-forward" size={18} color={colors.text} />
             </TouchableOpacity>
@@ -288,7 +289,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                 key={idx}
                 style={[
                   styles.weekdayText,
-                  { color: idx === 0 || idx === 6 ? (isDark ? '#F87171' : '#DC2626') : colors.textMuted },
+                  { color: idx === 0 || idx === 6 ? colors.danger : colors.textMuted },
                 ]}
               >
                 {w}
@@ -314,13 +315,13 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                   style={[
                     styles.dayCell,
                     isSelected && {
-                      backgroundColor: isDark ? '#0284C7' : '#0284C7',
-                      borderRadius: 10,
+                      backgroundColor: colors.primary,
+                      borderRadius: 12,
                     },
                     cell.isToday && !isSelected && {
                       borderWidth: 1.5,
-                      borderColor: isDark ? '#38BDF8' : '#0284C7',
-                      borderRadius: 10,
+                      borderColor: colors.primary,
+                      borderRadius: 12,
                     },
                   ]}
                 >
@@ -329,13 +330,11 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                       styles.dayText,
                       {
                         color: isSelected
-                          ? '#FFFFFF'
+                          ? colors.onPrimary
                           : cell.isCurrentMonth
                           ? colors.text
-                          : isDark
-                          ? '#475569'
-                          : '#CBD5E1',
-                        fontWeight: isSelected || cell.isToday ? '800' : '500',
+                          : colors.textMuted,
+                        fontFamily: isSelected || cell.isToday ? FONTS.bodyBold : FONTS.body,
                       },
                     ]}
                   >
@@ -351,13 +350,14 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
             style={[
               styles.selectedPreview,
               {
-                backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
-                borderColor: isDark ? '#334155' : '#E2E8F0',
+                backgroundColor: colors.surfaceAlt,
+                borderColor: colors.border,
+                borderRadius: 14,
               },
             ]}
           >
-            <Ionicons name="time-outline" size={16} color={isDark ? '#38BDF8' : '#0284C7'} />
-            <Text style={[styles.previewText, { color: colors.text }]}>
+            <Ionicons name="time-outline" size={16} color={colors.primary} />
+            <Text style={[styles.previewText, { color: colors.text, fontFamily: FONTS.bodyBold }]}>
               {formatDateToSpanish(selectedDateStr)}
             </Text>
           </View>
@@ -367,16 +367,16 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
             <TouchableOpacity
               style={[
                 styles.cancelBtn,
-                { backgroundColor: isDark ? '#1E293B' : '#E2E8F0' },
+                { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, minHeight: 44 },
               ]}
               onPress={onClose}
             >
-              <Text style={[styles.cancelText, { color: colors.text }]}>Cancelar</Text>
+              <Text style={[styles.cancelText, { color: colors.textSecondary, fontFamily: FONTS.bodyBold }]}>Cancelar</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirm}>
-              <Ionicons name="checkmark" size={18} color="#FFFFFF" />
-              <Text style={styles.confirmText}>Seleccionar</Text>
+            <TouchableOpacity style={[styles.confirmBtn, { backgroundColor: colors.primary, minHeight: 44 }]} onPress={handleConfirm}>
+              <Ionicons name="checkmark" size={18} color={colors.onPrimary} />
+              <Text style={[styles.confirmText, { color: colors.onPrimary, fontFamily: FONTS.bodyBold }]}>Seleccionar</Text>
             </TouchableOpacity>
           </View>
         </Pressable>
@@ -410,14 +410,16 @@ export const DateField: React.FC<DateFieldProps> = ({
         style={[
           styles.fieldTouch,
           {
-            backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
-            borderColor: isDark ? '#334155' : '#CBD5E1',
+            backgroundColor: colors.surfaceAlt,
+            borderColor: colors.border,
+            borderRadius: 14,
+            minHeight: 44,
           },
         ]}
         onPress={() => setModalVisible(true)}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-          <Ionicons name="calendar-outline" size={18} color={isDark ? '#38BDF8' : '#0284C7'} />
+          <Ionicons name="calendar-outline" size={18} color={colors.primary} />
           <Text
             style={[
               styles.fieldText,
@@ -569,11 +571,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingVertical: 11,
-    borderRadius: 12,
-    backgroundColor: '#0284C7',
+    borderRadius: 14,
   },
   confirmText: {
-    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800',
   },

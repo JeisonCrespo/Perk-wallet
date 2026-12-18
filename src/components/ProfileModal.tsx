@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { useTheme } from '../context/ThemeContext';
+import { useTheme, FONTS } from '../context/ThemeContext';
 import { useFinance } from '../context/FinanceContext';
 import { POPULAR_CURRENCIES, CurrencyOption } from '../constants/currencies';
 
@@ -194,11 +194,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         {/* Barra Superior */}
-        <View style={[styles.headerBar, { backgroundColor: isDark ? '#062B20' : '#083E31' }]}>
+        <View style={[styles.headerBar, { backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }]}>
           <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-            <Ionicons name="chevron-down" size={26} color="#F0FDF4" />
+            <Ionicons name="chevron-down" size={26} color={colors.text} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Profile</Text>
+          <Text style={[styles.headerTitle, { color: colors.text, fontFamily: FONTS.bodyBold }]}>Perfil</Text>
           <View style={{ width: 32 }} />
         </View>
 
@@ -232,11 +232,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </TouchableOpacity>
             </View>
 
-            <Text style={[styles.userNameText, { color: colors.text }]}>
-              {userProfile.name || 'Your Name'}
+            <Text style={[styles.userNameText, { color: colors.text, fontFamily: FONTS.bodyBold }]}>
+              {userProfile.name || 'Tu nombre'}
             </Text>
-            <Text style={[styles.userEmailText, { color: colors.textMuted }]}>
-              {userProfile.email || 'your.email@example.com'}
+            <Text style={[styles.userEmailText, { color: colors.textMuted, fontFamily: FONTS.body }]}>
+              {userProfile.email || 'tu.correo@ejemplo.com'}
             </Text>
 
             <TouchableOpacity
@@ -458,7 +458,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 onPress={() => setActiveSubModal('currency')}
               >
                 <Text style={{ color: colors.text, fontWeight: '700' }}>{editCurrency}</Text>
-                <Text style={{ color: colors.textMuted }}>Cambiar moneda ➔</Text>
+                <Text style={{ color: colors.textMuted, fontFamily: FONTS.bodySemi }}>Cambiar moneda</Text>
               </TouchableOpacity>
 
               <View style={styles.modalBtnRow}>

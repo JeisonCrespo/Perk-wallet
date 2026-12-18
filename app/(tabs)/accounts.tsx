@@ -21,7 +21,7 @@ import { AccountType, BankAccount } from '../../src/types/finance';
 import { KeyboardSafeModal } from '../../src/components/KeyboardSafeModal';
 import { AccountSelectorField } from '../../src/components/PickerModal';
 import { DraggableAccountList } from '../../src/components/DraggableAccountList';
-import { useTheme, ThemeColors } from '../../src/context/ThemeContext';
+import { useTheme, ThemeColors, FONTS, MONEY_TEXT_STYLE } from '../../src/context/ThemeContext';
 import { formatMoney } from '../../src/constants/currencies';
 
 const OWNER_QUICK_CHIPS = [
@@ -417,10 +417,10 @@ export default function AccountsScreen() {
                       {
                         color:
                           utilizationPct > 30
-                            ? '#EF4444'
+                            ? colors.danger
                             : utilizationPct > 10
-                            ? '#F59E0B'
-                            : '#22C55E',
+                            ? colors.warning
+                            : colors.primary,
                       },
                     ]}
                   >
@@ -436,10 +436,10 @@ export default function AccountsScreen() {
                         width: `${Math.min(utilizationPct, 100)}%`,
                         backgroundColor:
                           utilizationPct > 30
-                            ? '#EF4444'
+                            ? colors.danger
                             : utilizationPct > 10
-                            ? '#F59E0B'
-                            : '#22C55E',
+                            ? colors.warning
+                            : colors.primary,
                       },
                     ]}
                   />
@@ -454,8 +454,8 @@ export default function AccountsScreen() {
             <Switch
               value={acc.includeInTotal}
               onValueChange={() => toggleAccountIncludeInTotal(acc.id)}
-              trackColor={{ false: '#334155', true: '#0284C7' }}
-              thumbColor={acc.includeInTotal ? '#38BDF8' : '#94A3B8'}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={acc.includeInTotal ? colors.onPrimary : colors.textMuted}
             />
             <Text
               style={[
@@ -540,14 +540,14 @@ export default function AccountsScreen() {
         <View style={styles.summaryBanner}>
           <View style={styles.summaryCol}>
             <Text style={styles.summaryLabel} numberOfLines={1}>DISPONIBLE</Text>
-            <Text style={styles.summaryIncludedValue} numberOfLines={1} adjustsFontSizeToFit>
+            <Text style={[styles.summaryIncludedValue, MONEY_TEXT_STYLE]} numberOfLines={1} adjustsFontSizeToFit>
               {formatMoney(includedTotalBalance, cur, true)}
             </Text>
           </View>
           <View style={styles.summaryDivider} />
           <View style={styles.summaryCol}>
             <Text style={styles.summaryLabel} numberOfLines={1}>MIS AHORROS</Text>
-            <Text style={[styles.summaryIncludedValue, { color: isDark ? '#34D399' : '#059669' }]} numberOfLines={1} adjustsFontSizeToFit>
+            <Text style={[styles.summaryIncludedValue, MONEY_TEXT_STYLE, { color: colors.primary }]} numberOfLines={1} adjustsFontSizeToFit>
               {formatMoney(ownSavingsBalance, cur, true)}
             </Text>
           </View>
@@ -565,7 +565,7 @@ export default function AccountsScreen() {
                 color={colors.textMuted}
               />
             </View>
-            <Text style={styles.summaryExcludedValue} numberOfLines={1} adjustsFontSizeToFit>
+            <Text style={[styles.summaryExcludedValue, MONEY_TEXT_STYLE]} numberOfLines={1} adjustsFontSizeToFit>
               {hideOtherMoney
                 ? '••••••'
                 : formatMoney(otherPeopleTotalBalance, cur, true)}
@@ -577,9 +577,9 @@ export default function AccountsScreen() {
         {separatedAccounts.length > 0 && (
           <View style={styles.ownersBreakdownCard}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-              <Ionicons name="people-circle-outline" size={18} color="#C084FC" />
+              <Ionicons name="people-circle-outline" size={18} color={colors.info} />
               <Text style={styles.ownersBreakdownTitle} numberOfLines={1} ellipsizeMode="tail">
-                Control de Dinero Separado / Guardado por Persona
+                Control de dinero separado / Guardado por persona
               </Text>
             </View>
             {separatedAccounts.map((sepAcc) => (
@@ -587,9 +587,12 @@ export default function AccountsScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, marginRight: 8 }}>
                   <View style={[styles.ownerDot, { backgroundColor: sepAcc.color }]} />
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.ownerItemPerson} numberOfLines={1} ellipsizeMode="tail">
-                      👤 {sepAcc.ownerName?.trim() || 'Cuenta Separada (Sin nombre)'}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Ionicons name="person-outline" size={12} color={colors.textSecondary} />
+                      <Text style={styles.ownerItemPerson} numberOfLines={1} ellipsizeMode="tail">
+                        {sepAcc.ownerName?.trim() || 'Cuenta separada (Sin nombre)'}
+                      </Text>
+                    </View>
                     <Text style={styles.ownerItemSub} numberOfLines={1} ellipsizeMode="tail">
                       {sepAcc.name} • {sepAcc.institution}
                     </Text>
@@ -605,7 +608,7 @@ export default function AccountsScreen() {
                   }}
                   style={{ alignItems: 'flex-end', minWidth: 70 }}
                 >
-                  <Text style={styles.ownerItemAmount} numberOfLines={1} adjustsFontSizeToFit>
+                  <Text style={[styles.ownerItemAmount, MONEY_TEXT_STYLE]} numberOfLines={1} adjustsFontSizeToFit>
                     {hideOtherMoney
                       ? '••••••'
                       : formatMoney(sepAcc.balance, cur, true)}
@@ -631,8 +634,8 @@ export default function AccountsScreen() {
                 setShowUSBankModal(true);
               }}
             >
-              <Ionicons name="add-circle-outline" size={18} color="#064E3B" />
-              <Text style={styles.plaidConnectBtnText} numberOfLines={1}>Agregar Banco o Cuenta</Text>
+              <Ionicons name="add-circle-outline" size={18} color={colors.onPrimary} />
+              <Text style={styles.plaidConnectBtnText} numberOfLines={1}>Agregar banco o cuenta</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -651,16 +654,16 @@ export default function AccountsScreen() {
               style={[styles.transferBtn, { flex: 1 }]}
               onPress={openTransferModal}
             >
-              <Ionicons name="swap-horizontal-outline" size={17} color={isDark ? '#A7F3D0' : '#064E3B'} />
-              <Text style={styles.transferBtnText} numberOfLines={1}>Pasar Dinero</Text>
+              <Ionicons name="swap-horizontal-outline" size={17} color={colors.primary} />
+              <Text style={styles.transferBtnText} numberOfLines={1}>Pasar dinero</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.reorderBtn}
               onPress={() => setShowReorderModal(true)}
             >
-              <Ionicons name="swap-vertical-outline" size={17} color={isDark ? '#38BDF8' : '#0284C7'} />
-              <Text style={styles.reorderBtnText} numberOfLines={1}>⇄ Ordenar ({myActiveAccounts.length})</Text>
+              <Ionicons name="swap-vertical-outline" size={17} color={colors.info} />
+              <Text style={styles.reorderBtnText} numberOfLines={1}>Ordenar ({myActiveAccounts.length})</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -670,29 +673,40 @@ export default function AccountsScreen() {
           style={{
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 10,
-            backgroundColor: isDark ? '#052E16' : '#ECFDF5',
+            gap: 12,
+            backgroundColor: colors.surface,
             borderWidth: 1,
-            borderColor: isDark ? '#22C55E' : '#A7F3D0',
-            borderRadius: 12,
-            padding: 12,
-            marginBottom: 14,
+            borderColor: colors.border,
+            borderRadius: 20,
+            padding: 16,
+            marginBottom: 24,
           }}
           onPress={() => {
             setSmartImportAccId(accounts[0]?.id || '');
             setShowSmartImportModal(true);
           }}
         >
-          <Ionicons name="flash" size={20} color={isDark ? '#4ADE80' : '#059669'} />
+          <View
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 12,
+              backgroundColor: colors.surfaceAlt,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="flash-outline" size={20} color={colors.primary} />
+          </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: isDark ? '#4ADE80' : '#065F46', fontSize: 13, fontWeight: '800' }}>
+            <Text style={{ color: colors.text, fontSize: 14, fontFamily: FONTS.bodyBold }}>
               Importar de Google Billetera / Alertas / CSV
             </Text>
-            <Text style={{ color: isDark ? '#86EFAC' : '#047857', fontSize: 11, marginTop: 1 }}>
+            <Text style={{ color: colors.textSecondary, fontSize: 12, fontFamily: FONTS.body, marginTop: 2 }}>
               Pega notificaciones de Google Billetera, Wells Fargo, Chase, Truist, PayPal o Uber.
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={isDark ? '#4ADE80' : '#059669'} />
+          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
         </TouchableOpacity>
 
         <Text style={styles.helperNote}>
@@ -862,12 +876,12 @@ export default function AccountsScreen() {
         </View>
 
         <Text style={styles.inputLabel}>
-          👤 ¿De quién es este dinero? (Para cuentas separadas o dinero guardado)
+          ¿De quién es este dinero? (Para cuentas separadas o dinero guardado)
         </Text>
         <TextInput
           style={styles.input}
           placeholder="Ej. Mamá, Hermano, Pareja, Guardado para Juan..."
-          placeholderTextColor="#64748B"
+          placeholderTextColor={colors.textMuted}
           value={editAccOwnerName}
           onChangeText={setEditAccOwnerName}
         />
@@ -880,8 +894,8 @@ export default function AccountsScreen() {
                 style={[
                   styles.chip,
                   isSelected && {
-                    borderColor: isDark ? '#C084FC' : '#7C3AED',
-                    backgroundColor: isDark ? '#3B0764' : '#EDE9FE',
+                    borderColor: colors.primary,
+                    backgroundColor: colors.primary + '22',
                   },
                 ]}
                 onPress={() => setEditAccOwnerName(label)}
@@ -890,8 +904,8 @@ export default function AccountsScreen() {
                   style={[
                     styles.chipText,
                     isSelected && {
-                      color: isDark ? '#E9D5FF' : '#5B21B6',
-                      fontWeight: '700',
+                      color: colors.primary,
+                      fontFamily: FONTS.bodyBold,
                     },
                   ]}
                 >
@@ -904,7 +918,7 @@ export default function AccountsScreen() {
 
         {allUserCurrencies.length > 1 && (
           <View style={{ marginTop: 10 }}>
-            <Text style={styles.inputLabel}>💱 Moneda de esta cuenta</Text>
+            <Text style={styles.inputLabel}>Moneda de esta cuenta</Text>
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
               {allUserCurrencies.map((cCode) => {
                 const isSel = editAccCurrency === cCode;
@@ -913,11 +927,11 @@ export default function AccountsScreen() {
                     key={cCode}
                     style={[
                       styles.chip,
-                      isSel && { borderColor: '#10B981', backgroundColor: isDark ? '#064E3B' : '#ECFDF5' },
+                      isSel && { borderColor: colors.primary, backgroundColor: colors.primary + '22' },
                     ]}
                     onPress={() => setEditAccCurrency(cCode)}
                   >
-                    <Text style={[styles.chipText, isSel && { color: isDark ? '#34D399' : '#065F46', fontWeight: '800' }]}>
+                    <Text style={[styles.chipText, isSel && { color: colors.primary, fontFamily: FONTS.bodyBold }]}>
                       {cCode}
                     </Text>
                   </TouchableOpacity>
@@ -962,7 +976,7 @@ export default function AccountsScreen() {
         onClose={() => setShowSmartImportModal(false)}
       >
         <Text style={styles.modalTitle}>
-          ⚡ Importar Alertas o CSV (Wells, Chase, Truist, PayPal, Uber)
+          Importar alertas o CSV (Wells, Chase, Truist, PayPal, Uber)
         </Text>
         <Text style={styles.modalSub}>
           Pega aquí una o varias notificaciones/SMS de tu banco o filas CSV. La app detecta comercio, monto, ícono y cuenta automáticamente.
@@ -1199,7 +1213,7 @@ export default function AccountsScreen() {
 
         {allUserCurrencies.length > 1 && (
           <View style={{ marginBottom: 8 }}>
-            <Text style={styles.inputLabel}>💱 Moneda de esta cuenta</Text>
+            <Text style={styles.inputLabel}>Moneda de esta cuenta</Text>
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
               {allUserCurrencies.map((cCode) => {
                 const isSel = newAccCurrency === cCode;
@@ -1399,7 +1413,7 @@ export default function AccountsScreen() {
             </View>
 
             <Text style={styles.inputLabel}>
-              👤 ¿De quién es este dinero? (Opcional: si guardas dinero de alguien más)
+              ¿De quién es este dinero? (Opcional: si guardas dinero de alguien más)
             </Text>
             <TextInput
               style={styles.input}
@@ -1581,7 +1595,7 @@ export default function AccountsScreen() {
             </View>
 
             <Text style={styles.inputLabel}>
-              👤 ¿De quién es este dinero? (Ideal si guardas dinero que no es tuyo)
+              ¿De quién es este dinero? (Ideal si guardas dinero que no es tuyo)
             </Text>
             <TextInput
               style={styles.input}
@@ -1735,41 +1749,43 @@ export default function AccountsScreen() {
 const getStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    scrollContent: { padding: 16, paddingBottom: 40 },
+    scrollContent: { padding: 20, paddingBottom: 40 },
     summaryBanner: {
       flexDirection: 'row',
-      backgroundColor: colors.card,
-      borderRadius: 16,
-      padding: 16,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 18,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
-      marginBottom: 12,
+      borderColor: colors.border,
+      marginBottom: 24,
     },
     summaryCol: { flex: 1, minWidth: 0 },
-    summaryDivider: { width: 1, backgroundColor: colors.cardBorder, marginHorizontal: 10 },
-    summaryLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '700' },
-    summaryIncludedValue: { color: '#38BDF8', fontSize: 20, fontWeight: '800', marginTop: 4 },
-    summaryExcludedValue: { color: '#A855F7', fontSize: 20, fontWeight: '800', marginTop: 4 },
+    summaryDivider: { width: 1, backgroundColor: colors.border, marginHorizontal: 10 },
+    summaryLabel: { color: colors.textMuted, fontFamily: FONTS.bodyBold, fontSize: 11 },
+    summaryIncludedValue: { color: colors.info, fontSize: 19, marginTop: 4 },
+    summaryExcludedValue: { color: colors.warning, fontSize: 19, marginTop: 4 },
     ownersBreakdownCard: {
-      backgroundColor: isDark ? '#1E1B4B' : '#F5F3FF',
-      borderRadius: 14,
-      padding: 12,
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 20,
+      padding: 16,
       borderWidth: 1,
-      borderColor: isDark ? '#4C1D95' : '#DDD6FE',
-      marginBottom: 14,
+      borderColor: colors.border,
+      marginBottom: 24,
     },
     ownersBreakdownTitle: {
-      color: isDark ? '#E9D5FF' : '#6D28D9',
-      fontSize: 12,
-      fontWeight: '800',
+      color: colors.text,
+      fontFamily: FONTS.bodyBold,
+      fontSize: 13,
+      flex: 1,
     },
     ownerItemRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      paddingVertical: 6,
+      paddingVertical: 8,
+      minHeight: 44,
       borderTopWidth: 1,
-      borderTopColor: isDark ? 'rgba(139, 92, 246, 0.2)' : 'rgba(109, 40, 217, 0.1)',
+      borderTopColor: colors.border,
     },
     ownerDot: {
       width: 8,
@@ -1778,69 +1794,72 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     ownerItemPerson: {
       color: colors.text,
+      fontFamily: FONTS.bodyBold,
       fontSize: 13,
-      fontWeight: '700',
     },
     ownerItemSub: {
-      color: isDark ? '#C4B5FD' : '#7C3AED',
+      color: colors.textSecondary,
+      fontFamily: FONTS.body,
       fontSize: 11,
     },
     ownerItemAmount: {
-      color: isDark ? '#E9D5FF' : '#5B21B6',
+      color: colors.text,
       fontSize: 14,
-      fontWeight: '800',
     },
     ownerBadgePill: {
       flexDirection: 'row',
       alignItems: 'center',
       alignSelf: 'flex-start',
       gap: 4,
-      backgroundColor: isDark ? '#3B0764' : '#EDE9FE',
+      backgroundColor: colors.surfaceAlt,
       borderWidth: 1,
-      borderColor: isDark ? '#7E22CE' : '#C4B5FD',
+      borderColor: colors.border,
       paddingHorizontal: 8,
       paddingVertical: 3,
-      borderRadius: 999,
+      borderRadius: 12,
       marginTop: 5,
     },
     ownerBadgeText: {
-      color: isDark ? '#E9D5FF' : '#6D28D9',
+      color: colors.textSecondary,
+      fontFamily: FONTS.bodyBold,
       fontSize: 11,
-      fontWeight: '700',
     },
-    topButtonsRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+    topButtonsRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
     plaidConnectBtn: {
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 6,
-      backgroundColor: '#A7F3D0',
+      backgroundColor: colors.primary,
+      minHeight: 44,
       paddingVertical: 12,
-      borderRadius: 12,
+      borderRadius: 14,
     },
-    plaidConnectBtnText: { color: '#064E3B', fontWeight: '800', fontSize: 13 },
+    plaidConnectBtnText: { color: colors.onPrimary, fontFamily: FONTS.bodyBold, fontSize: 13 },
     transferBtn: {
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 6,
-      backgroundColor: isDark ? '#0C382C' : '#E6F4EA',
+      backgroundColor: colors.surfaceAlt,
+      minHeight: 44,
       paddingVertical: 12,
-      borderRadius: 12,
+      borderRadius: 14,
       borderWidth: 1,
-      borderColor: isDark ? '#144637' : '#CEEAD6',
+      borderColor: colors.border,
     },
-    transferBtnText: { color: isDark ? '#A7F3D0' : '#064E3B', fontWeight: '700', fontSize: 13 },
+    transferBtnText: { color: colors.primary, fontFamily: FONTS.bodyBold, fontSize: 13 },
     manualBtn: {
       width: 46,
+      minHeight: 44,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
-      borderRadius: 12,
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 14,
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : '#CBD5E1',
+      borderColor: colors.border,
     },
     reorderBtn: {
       flex: 1,
@@ -1848,176 +1867,183 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       alignItems: 'center',
       justifyContent: 'center',
       gap: 6,
-      backgroundColor: isDark ? '#082F49' : '#E0F2FE',
+      backgroundColor: colors.surfaceAlt,
+      minHeight: 44,
       paddingVertical: 12,
-      borderRadius: 12,
+      borderRadius: 14,
       borderWidth: 1,
-      borderColor: isDark ? '#0369A1' : '#BAE6FD',
+      borderColor: colors.border,
     },
     reorderBtnText: {
-      color: isDark ? '#38BDF8' : '#0284C7',
-      fontWeight: '700',
+      color: colors.info,
+      fontFamily: FONTS.bodyBold,
       fontSize: 13,
     },
     reorderPillHeader: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      backgroundColor: isDark ? '#082F49' : '#E0F2FE',
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: 8,
+      backgroundColor: colors.surfaceAlt,
+      paddingHorizontal: 10,
+      minHeight: 36,
+      borderRadius: 12,
       borderWidth: 1,
-      borderColor: isDark ? '#0369A1' : '#BAE6FD',
+      borderColor: colors.border,
     },
     reorderPillHeaderText: {
-      color: isDark ? '#38BDF8' : '#0284C7',
+      color: colors.info,
       fontSize: 11,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
     },
     primaryBadge: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 3,
-      backgroundColor: '#A7F3D0',
+      backgroundColor: colors.primary,
       paddingHorizontal: 6,
       paddingVertical: 2,
-      borderRadius: 6,
+      borderRadius: 8,
     },
     primaryBadgeText: {
-      color: '#064E3B',
+      color: colors.onPrimary,
       fontSize: 10,
-      fontWeight: '800',
+      fontFamily: FONTS.bodyBold,
     },
     miniArrowBtn: {
-      width: 26,
-      height: 26,
-      borderRadius: 6,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      width: 34,
+      height: 34,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceAlt,
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : '#CBD5E1',
+      borderColor: colors.border,
     },
     reorderModalItem: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       padding: 12,
-      borderRadius: 12,
-      backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
+      minHeight: 54,
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
       marginBottom: 8,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
     reorderModalItemPrimary: {
-      borderColor: '#10B981',
-      backgroundColor: isDark ? '#064E3B33' : '#ECFDF5',
+      borderColor: colors.primary,
+      backgroundColor: colors.primary + '1A',
     },
     reorderPosCircle: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      backgroundColor: isDark ? '#334155' : '#E2E8F0',
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      backgroundColor: colors.surface,
       alignItems: 'center',
       justifyContent: 'center',
     },
     reorderPosText: {
       fontSize: 11,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
       color: colors.text,
     },
     bankBadgeSmall: {
-      width: 28,
-      height: 28,
-      borderRadius: 8,
+      width: 30,
+      height: 30,
+      borderRadius: 10,
       alignItems: 'center',
       justifyContent: 'center',
     },
     reorderAccName: {
       color: colors.text,
       fontSize: 14,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
     },
     reorderAccSub: {
       color: colors.textMuted,
       fontSize: 11,
+      fontFamily: FONTS.body,
       marginTop: 2,
     },
     primaryBadgeMini: {
-      backgroundColor: '#A7F3D0',
-      paddingHorizontal: 5,
-      paddingVertical: 1,
-      borderRadius: 4,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 6,
     },
     primaryBadgeMiniText: {
-      color: '#064E3B',
+      color: colors.onPrimary,
       fontSize: 9,
-      fontWeight: '800',
+      fontFamily: FONTS.bodyBold,
     },
     reorderArrowActionBtn: {
-      width: 34,
-      height: 34,
-      borderRadius: 8,
-      backgroundColor: isDark ? '#334155' : '#E2E8F0',
+      width: 38,
+      height: 38,
+      borderRadius: 12,
+      backgroundColor: colors.surface,
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 1,
-      borderColor: isDark ? '#475569' : '#CBD5E1',
+      borderColor: colors.border,
     },
     fullWidthPrimaryBtn: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 8,
-      backgroundColor: '#A7F3D0',
+      backgroundColor: colors.primary,
+      minHeight: 44,
       paddingVertical: 14,
-      borderRadius: 12,
+      borderRadius: 14,
       marginTop: 10,
     },
     fullWidthPrimaryBtnText: {
-      color: '#064E3B',
-      fontWeight: '800',
+      color: colors.onPrimary,
+      fontFamily: FONTS.bodyBold,
       fontSize: 14,
     },
     helperNote: {
       color: colors.textMuted,
+      fontFamily: FONTS.body,
       fontSize: 12,
       lineHeight: 18,
-      marginBottom: 14,
+      marginBottom: 24,
     },
     accountCard: {
-      backgroundColor: colors.card,
-      borderRadius: 16,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
       padding: 16,
       marginBottom: 12,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
     accountCardExcluded: {
       opacity: 0.95,
-      borderColor: isDark ? '#4C1D95' : '#8B5CF6',
+      borderColor: colors.warning,
       borderStyle: 'dashed',
     },
     accountTopRow: { flexDirection: 'row', alignItems: 'center' },
     bankBadge: {
-      width: 42,
-      height: 42,
+      width: 44,
+      height: 44,
       borderRadius: 12,
       alignItems: 'center',
       justifyContent: 'center',
       marginRight: 12,
     },
-    accountName: { color: colors.text, fontSize: 16, fontWeight: '700' },
-    accountMask: { color: colors.textMuted, fontSize: 12 },
-    accountInstitution: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-    accountBalance: { color: colors.text, fontSize: 18, fontWeight: '800' },
-    creditSubTag: { color: '#FDA4AF', fontSize: 10, fontWeight: '600' },
+    accountName: { color: colors.text, fontFamily: FONTS.bodyBold, fontSize: 16 },
+    accountMask: { color: colors.textMuted, fontFamily: FONTS.body, fontSize: 12 },
+    accountInstitution: { color: colors.textMuted, fontFamily: FONTS.body, fontSize: 12, marginTop: 2 },
+    accountBalance: { color: colors.text, fontSize: 18, ...MONEY_TEXT_STYLE },
+    creditSubTag: { color: colors.danger, fontFamily: FONTS.bodySemi, fontSize: 10 },
     creditBox: {
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
-      borderRadius: 12,
-      padding: 10,
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 14,
+      padding: 12,
       marginTop: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     creditHeaderRow: {
       flexDirection: 'row',
@@ -2025,25 +2051,27 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       alignItems: 'center',
       marginBottom: 6,
     },
-    creditDatesText: { color: colors.textSecondary, fontSize: 11 },
-    creditHighlight: { color: '#38BDF8', fontWeight: '700' },
+    creditDatesText: { color: colors.textSecondary, fontFamily: FONTS.body, fontSize: 11 },
+    creditHighlight: { color: colors.info, fontFamily: FONTS.bodyBold },
     editCreditBtn: {
-      backgroundColor: colors.card,
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: 6,
+      backgroundColor: colors.surface,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
-    editCreditBtnText: { color: '#38BDF8', fontSize: 11, fontWeight: '700' },
+    editCreditBtnText: { color: colors.info, fontSize: 11, fontFamily: FONTS.bodyBold },
     creditUtilRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       marginBottom: 5,
     },
-    creditUtilLabel: { color: colors.textMuted, fontSize: 11 },
-    creditUtilPct: { fontSize: 11, fontWeight: '700' },
+    creditUtilLabel: { color: colors.textMuted, fontFamily: FONTS.body, fontSize: 11 },
+    creditUtilPct: { fontSize: 11, fontFamily: FONTS.bodyBold },
     progressTrack: {
       height: 6,
-      backgroundColor: isDark ? '#0F172A' : '#E2E8F0',
+      backgroundColor: colors.surface,
       borderRadius: 999,
       overflow: 'hidden',
     },
@@ -2053,35 +2081,36 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       justifyContent: 'space-between',
       alignItems: 'center',
       borderTopWidth: 1,
-      borderTopColor: colors.cardBorder,
+      borderTopColor: colors.border,
       marginTop: 12,
       paddingTop: 10,
     },
     switchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
-    switchLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '600', flexShrink: 1 },
+    switchLabel: { color: colors.textSecondary, fontFamily: FONTS.bodySemi, fontSize: 12, flexShrink: 1 },
     typeSelectBtn: {
       flex: 1,
-      paddingVertical: 9,
-      borderRadius: 8,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
       alignItems: 'center',
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : '#CBD5E1',
+      borderColor: colors.border,
     },
     typeSelectBtnActive: {
-      backgroundColor: isDark ? '#0C382C' : '#059669',
-      borderColor: '#34D399',
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
     },
-    typeSelectText: { color: colors.text, fontSize: 11, fontWeight: '700' },
-    typeSelectTextActive: { color: '#FFFFFF', fontWeight: '800' },
+    typeSelectText: { color: colors.text, fontSize: 12, fontFamily: FONTS.bodyBold },
+    typeSelectTextActive: { color: colors.onPrimary, fontFamily: FONTS.bodyBold },
     usBankPill: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
       paddingHorizontal: 14,
-      paddingVertical: 10,
-      borderRadius: 12,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      minHeight: 44,
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
       borderWidth: 1.5,
       marginRight: 8,
     },
@@ -2093,46 +2122,55 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     usBankPillText: {
       color: colors.text,
       fontSize: 13,
-      fontWeight: '800',
+      fontFamily: FONTS.bodyBold,
     },
-    modalTitle: { color: colors.text, fontSize: 19, fontWeight: '800', marginBottom: 6 },
-    modalSub: { color: colors.textMuted, fontSize: 12, lineHeight: 18, marginBottom: 12 },
+    modalTitle: { color: colors.text, fontFamily: FONTS.bodyBold, fontSize: 19, marginBottom: 6 },
+    modalSub: { color: colors.textMuted, fontFamily: FONTS.body, fontSize: 12, lineHeight: 18, marginBottom: 12 },
     realPlaidBtn: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 8,
-      backgroundColor: '#4ADE80',
+      backgroundColor: colors.primary,
+      minHeight: 44,
       paddingVertical: 12,
-      borderRadius: 12,
+      borderRadius: 14,
       marginBottom: 14,
     },
-    realPlaidBtnText: { color: '#052E16', fontWeight: '800', fontSize: 13 },
+    realPlaidBtnText: { color: colors.onPrimary, fontFamily: FONTS.bodyBold, fontSize: 13 },
     closeModalBtn: {
       marginTop: 8,
+      minHeight: 44,
+      justifyContent: 'center',
       paddingVertical: 12,
-      borderRadius: 12,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
       alignItems: 'center',
     },
-    closeModalBtnText: { color: isDark ? '#94A3B8' : '#64748B', fontWeight: '700' },
-    inputLabel: { color: colors.textMuted, fontSize: 12, fontWeight: '600', marginTop: 8, marginBottom: 4 },
+    closeModalBtnText: { color: colors.textSecondary, fontFamily: FONTS.bodyBold },
+    inputLabel: { color: colors.textMuted, fontFamily: FONTS.bodySemi, fontSize: 12, marginTop: 8, marginBottom: 4 },
     input: {
-      backgroundColor: colors.inputBg,
+      backgroundColor: colors.surfaceAlt,
       color: colors.text,
-      borderRadius: 10,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
       paddingHorizontal: 14,
-      paddingVertical: 9,
+      minHeight: 44,
+      fontFamily: FONTS.body,
       fontSize: 14,
     },
     chip: {
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: 999,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      paddingHorizontal: 14,
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : '#CBD5E1',
+      borderColor: colors.border,
       marginRight: 8,
     },
-    chipText: { color: colors.text, fontSize: 12, fontWeight: '600' },
+    chipText: { color: colors.text, fontSize: 12, fontFamily: FONTS.bodySemi },
   });

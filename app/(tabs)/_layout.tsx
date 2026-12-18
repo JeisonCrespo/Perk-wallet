@@ -1,30 +1,61 @@
 import React from 'react';
+import { View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../../src/context/ThemeContext';
+import { useTheme, FONTS } from '../../src/context/ThemeContext';
 
 export default function TabsLayout() {
   const { colors, isDark } = useTheme();
+
+  const renderTabIcon = (
+    name: React.ComponentProps<typeof Ionicons>['name'],
+    color: string,
+    size: number,
+    focused: boolean
+  ) => (
+    <View
+      style={{
+        backgroundColor: focused
+          ? isDark
+            ? 'rgba(74, 222, 155, 0.16)'
+            : 'rgba(12, 122, 78, 0.12)'
+          : 'transparent',
+        borderRadius: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 5,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Ionicons name={name} size={size} color={color} />
+    </View>
+  );
 
   return (
     <Tabs
       backBehavior="history"
       screenOptions={{
         headerShown: true,
-        headerStyle: { backgroundColor: isDark ? '#062B20' : '#083E31' },
-        headerTintColor: '#F0FDF4',
-        headerTitleStyle: { fontWeight: '800', fontSize: 17 },
+        headerStyle: {
+          backgroundColor: colors.surface,
+          borderBottomColor: colors.border,
+          borderBottomWidth: 1,
+          elevation: 0,
+          shadowOpacity: 0,
+        },
+        headerTintColor: colors.text,
+        headerTitleStyle: { fontFamily: FONTS.bodyBold, fontSize: 17 },
         tabBarStyle: {
-          backgroundColor: isDark ? '#062B20' : '#072E23',
-          borderTopColor: isDark ? '#144637' : '#0E4032',
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
           borderTopWidth: 1,
-          height: 66,
+          height: 68,
           paddingBottom: 10,
           paddingTop: 8,
         },
-        tabBarActiveTintColor: '#34D399',
-        tabBarInactiveTintColor: '#6EE7B788',
-        tabBarLabelStyle: { fontWeight: '700', fontSize: 11 },
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.textMuted,
+        tabBarLabelStyle: { fontFamily: FONTS.bodySemi, fontSize: 11, marginTop: 2 },
       }}
     >
       <Tabs.Screen
@@ -32,18 +63,16 @@ export default function TabsLayout() {
         options={{
           headerShown: false,
           title: 'Resumen',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="wallet-outline" size={size} color={String(color)} />
-          ),
+          tabBarIcon: ({ color, size, focused }) =>
+            renderTabIcon('wallet-outline', String(color), size, focused),
         }}
       />
       <Tabs.Screen
         name="accounts"
         options={{
           title: 'Bancos',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="card-outline" size={size} color={String(color)} />
-          ),
+          tabBarIcon: ({ color, size, focused }) =>
+            renderTabIcon('card-outline', String(color), size, focused),
         }}
       />
       <Tabs.Screen
@@ -51,9 +80,8 @@ export default function TabsLayout() {
         options={{
           title: 'Control',
           headerTitle: 'Recurrentes, Préstamos y Metas',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="layers-outline" size={size} color={String(color)} />
-          ),
+          tabBarIcon: ({ color, size, focused }) =>
+            renderTabIcon('layers-outline', String(color), size, focused),
         }}
       />
       <Tabs.Screen
@@ -61,9 +89,8 @@ export default function TabsLayout() {
         options={{
           title: 'Presupuesto',
           headerTitle: 'Gráficas y Presupuesto Mensual',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="pie-chart-outline" size={size} color={String(color)} />
-          ),
+          tabBarIcon: ({ color, size, focused }) =>
+            renderTabIcon('pie-chart-outline', String(color), size, focused),
         }}
       />
       <Tabs.Screen
@@ -71,9 +98,8 @@ export default function TabsLayout() {
         options={{
           title: 'Ajustes',
           headerTitle: 'Ajustes y Categorías',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="settings-outline" size={size} color={String(color)} />
-          ),
+          tabBarIcon: ({ color, size, focused }) =>
+            renderTabIcon('options-outline', String(color), size, focused),
         }}
       />
     </Tabs>

@@ -57,6 +57,8 @@ interface FinanceContextType {
   installmentDebts: InstallmentDebt[];
   lastDriveBackupAt: string | null;
   recordDriveBackupTimestamp: () => Promise<void>;
+  accountMap: Map<string, BankAccount>;
+  categoryMap: Map<string, Category>;
   includedTotalBalance: number;
   ownSavingsBalance: number;
   excludedTotalBalance: number;
@@ -272,70 +274,48 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     try {
       const db = await getDb();
 
-      // Asegurar columnas nuevas incluso tras Fast Refresh en Expo Go
-      try { await db.execAsync(`ALTER TABLE transactions ADD COLUMN is_applied INTEGER NOT NULL DEFAULT 1;`); } catch {}
-      try { await db.execAsync(`ALTER TABLE loans ADD COLUMN category TEXT;`); } catch {}
-      try { await db.execAsync(`ALTER TABLE loans ADD COLUMN fee REAL NOT NULL DEFAULT 0;`); } catch {}
-
-      await seedDefaultCategoriesOnly(db);
-      // Categoría especial para registrar diferencias cuando el usuario ajusta el saldo de una cuenta por gastos olvidados
-      try {
-        await db.runAsync(
-          `INSERT OR IGNORE INTO categories (id, name, type, color, icon, is_custom)
-           VALUES ('cat-adjusted', 'Gastos Modificados', 'expense', '#F59E0B', 'create-outline', 0)`
-        );
-      } catch {}
-
-      const savedDriveBackup = await db.getFirstAsync<{ value: string }>(
-        "SELECT value FROM app_settings WHERE key = 'last_drive_backup_at'"
+      // Una sola consulta para todas las configuraciones de app_settings
+      const settingsRows = await db.getAllAsync<{ key: string; value: string }>(
+        'SELECT key, value FROM app_settings'
       );
-      if (savedDriveBackup?.value) {
-        setLastDriveBackupAtState(savedDriveBackup.value);
+      const settingsMap = new Map(settingsRows.map((r) => [r.key, r.value]));
+
+      const savedDriveBackup = settingsMap.get('last_drive_backup_at');
+      if (savedDriveBackup) {
+        setLastDriveBackupAtState(savedDriveBackup);
       }
 
-      const savedDriveEmail = await db.getFirstAsync<{ value: string }>(
-        "SELECT value FROM app_settings WHERE key = 'drive_email'"
-      );
-      if (savedDriveEmail?.value) {
-        setDriveEmail(savedDriveEmail.value);
+      const savedDriveEmail = settingsMap.get('drive_email');
+      if (savedDriveEmail) {
+        setDriveEmail(savedDriveEmail);
       }
 
-      const savedDriveConn = await db.getFirstAsync<{ value: string }>(
-        "SELECT value FROM app_settings WHERE key = 'drive_connected'"
-      );
-      if (savedDriveConn) {
-        setIsDriveConnected(savedDriveConn.value === '1');
+      const savedDriveConn = settingsMap.get('drive_connected');
+      if (savedDriveConn !== undefined) {
+        setIsDriveConnected(savedDriveConn === '1');
       } else {
-        setIsDriveConnected(Boolean(savedDriveEmail?.value));
+        setIsDriveConnected(Boolean(savedDriveEmail));
       }
 
-      const savedAutoBackup = await db.getFirstAsync<{ value: string }>(
-        "SELECT value FROM app_settings WHERE key = 'auto_drive_backup_enabled'"
-      );
-      if (savedAutoBackup) {
-        setAutoDriveBackupEnabled(savedAutoBackup.value === '1');
+      const savedAutoBackup = settingsMap.get('auto_drive_backup_enabled');
+      if (savedAutoBackup !== undefined) {
+        setAutoDriveBackupEnabled(savedAutoBackup === '1');
       }
 
-      const savedHideMoney = await db.getFirstAsync<{ value: string }>(
-        "SELECT value FROM app_settings WHERE key = 'hide_separated_money'"
-      );
-      if (savedHideMoney) {
-        setHideOtherMoney(savedHideMoney.value === '1');
+      const savedHideMoney = settingsMap.get('hide_separated_money');
+      if (savedHideMoney !== undefined) {
+        setHideOtherMoney(savedHideMoney === '1');
       }
 
-      const savedHideSavings = await db.getFirstAsync<{ value: string }>(
-        "SELECT value FROM app_settings WHERE key = 'hide_savings'"
-      );
-      if (savedHideSavings) {
-        setHideSavings(savedHideSavings.value === '1');
+      const savedHideSavings = settingsMap.get('hide_savings');
+      if (savedHideSavings !== undefined) {
+        setHideSavings(savedHideSavings === '1');
       }
 
-      const profileRow = await db.getFirstAsync<{ value: string }>(
-        "SELECT value FROM app_settings WHERE key = 'user_profile'"
-      );
-      if (profileRow?.value) {
+      const profileRaw = settingsMap.get('user_profile');
+      if (profileRaw) {
         try {
-          const parsedProfile = JSON.parse(profileRow.value);
+          const parsedProfile = JSON.parse(profileRaw);
           setUserProfile(parsedProfile);
           if (parsedProfile.dailyReminderEnabled) {
             const parts = (parsedProfile.dailyReminderTime || '20:00').split(':').map(Number);
@@ -346,20 +326,16 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         } catch {}
       }
 
-      const securityRow = await db.getFirstAsync<{ value: string }>(
-        "SELECT value FROM app_settings WHERE key = 'security_settings'"
-      );
-      if (securityRow?.value) {
+      const securityRaw = settingsMap.get('security_settings');
+      if (securityRaw) {
         try {
-          setSecuritySettings(JSON.parse(securityRow.value));
+          setSecuritySettings(JSON.parse(securityRaw));
         } catch {}
       }
 
-      const onboardingRow = await db.getFirstAsync<{ value: string }>(
-        "SELECT value FROM app_settings WHERE key = 'has_completed_onboarding'"
-      );
-      if (onboardingRow) {
-        setHasCompletedOnboardingState(onboardingRow.value === '1' || onboardingRow.value === 'true');
+      const onboardingRaw = settingsMap.get('has_completed_onboarding');
+      if (onboardingRaw !== undefined) {
+        setHasCompletedOnboardingState(onboardingRaw === '1' || onboardingRaw === 'true');
       }
 
       // Aplicar transacciones programadas cuya fecha ya llegó (date <= hoy)
@@ -629,6 +605,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [isOtherPersonAccount]
   );
 
+  const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+  const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+
   const activeMainCurrency = userProfile.currency || 'USD';
   const hasMultiCurrency = Boolean(userProfile.secondaryCurrencies && userProfile.secondaryCurrencies.length > 0);
   const matchesActiveCurrency = useCallback(
@@ -717,7 +696,24 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         nextOrder,
       ]
     );
-    await refreshAll();
+    const newAcc: BankAccount = {
+      id,
+      name: account.name,
+      institution: account.institution,
+      mask: account.mask,
+      type: account.type,
+      balance: account.balance,
+      currency: account.currency || 'USD',
+      includeInTotal: account.includeInTotal,
+      isPlaidConnected: false,
+      color: account.color,
+      ownerName: account.ownerName?.trim() || undefined,
+      creditLimit: account.creditLimit ?? 0,
+      closingDay: account.closingDay ?? 0,
+      dueDay: account.dueDay ?? 0,
+      sortOrder: nextOrder,
+    };
+    setAccounts((prev) => [...prev, newAcc]);
   };
 
   const connectCustomUSBank = async (account: Omit<BankAccount, 'id' | 'isPlaidConnected'>) => {
@@ -749,7 +745,26 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         nextOrder,
       ]
     );
-    await refreshAll();
+    const newBankAcc: BankAccount = {
+      id,
+      name: account.name,
+      institution: account.institution,
+      mask: account.mask,
+      type: account.type,
+      balance: account.balance,
+      currency: account.currency || 'USD',
+      includeInTotal: account.includeInTotal,
+      isPlaidConnected: true,
+      plaidAccountId: `us_bank_${id}`,
+      color: account.color,
+      lastSyncedAt: nowIso,
+      ownerName: account.ownerName?.trim() || undefined,
+      creditLimit: account.creditLimit ?? 0,
+      closingDay: account.closingDay ?? 0,
+      dueDay: account.dueDay ?? 0,
+      sortOrder: nextOrder,
+    };
+    setAccounts((prev) => [...prev, newBankAcc]);
   };
 
   const updateAccountBalanceAndMask = async (
@@ -900,7 +915,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const deleteCategory = async (categoryId: string) => {
     const db = await getDb();
     await db.runAsync('DELETE FROM categories WHERE id = ? AND is_custom = 1', [categoryId]);
-    await refreshAll();
+    setCategories((prev) => prev.filter((c) => !(c.id === categoryId && c.isCustom)));
   };
 
   // --- PRESUPUESTOS MENSUALES (INDEPENDIENTES DE CATEGORÍAS) ---
@@ -919,7 +934,18 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         budget.icon,
       ]
     );
-    await refreshAll();
+    setMonthlyBudgets((prev) => [
+      ...prev,
+      {
+        id,
+        title: budget.title.trim(),
+        limitAmount: budget.limitAmount,
+        categoryId: budget.categoryId || undefined,
+        manualSpent: 0,
+        color: budget.color,
+        icon: budget.icon,
+      },
+    ]);
   };
 
   const addManualSpendToBudget = async (budgetId: string, extraAmount: number) => {
@@ -928,7 +954,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       `UPDATE monthly_budgets SET manual_spent = MAX(0, manual_spent + ?) WHERE id = ?`,
       [extraAmount, budgetId]
     );
-    await refreshAll();
+    setMonthlyBudgets((prev) =>
+      prev.map((b) =>
+        b.id === budgetId ? { ...b, manualSpent: Math.max(0, b.manualSpent + extraAmount) } : b
+      )
+    );
   };
 
   const updateMonthlyBudget = async (budget: MonthlyBudgetItem) => {
@@ -946,13 +976,26 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         budget.id,
       ]
     );
-    await refreshAll();
+    setMonthlyBudgets((prev) =>
+      prev.map((b) =>
+        b.id === budget.id
+          ? {
+              ...b,
+              title: budget.title.trim(),
+              limitAmount: budget.limitAmount,
+              categoryId: budget.categoryId || undefined,
+              color: budget.color,
+              icon: budget.icon,
+            }
+          : b
+      )
+    );
   };
 
   const deleteMonthlyBudget = async (budgetId: string) => {
     const db = await getDb();
     await db.runAsync(`DELETE FROM monthly_budgets WHERE id = ?`, [budgetId]);
-    await refreshAll();
+    setMonthlyBudgets((prev) => prev.filter((b) => b.id !== budgetId));
   };
 
   const updateUserProfile = async (updates: Partial<UserProfile>) => {
@@ -1406,28 +1449,51 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ]
     );
 
+    let balanceDelta = 0;
     if (shouldApplyNow) {
-      const acc = accounts.find((a) => a.id === tx.accountId);
+      const acc = accountMap.get(tx.accountId);
       const isCreditCard = acc?.type === 'credit';
 
       if (tx.type === 'income') {
         const netIncome = tx.amount - feeVal;
-        const delta = isCreditCard ? -netIncome : netIncome;
+        balanceDelta = isCreditCard ? -netIncome : netIncome;
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [
-          delta,
+          balanceDelta,
           tx.accountId,
         ]);
       } else if (tx.type === 'expense') {
         const totalOut = tx.amount + feeVal;
-        const delta = isCreditCard ? totalOut : -totalOut;
+        balanceDelta = isCreditCard ? totalOut : -totalOut;
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [
-          delta,
+          balanceDelta,
           tx.accountId,
         ]);
       }
     }
 
-    await refreshAll();
+    const newTx: Transaction = {
+      id,
+      accountId: tx.accountId,
+      toAccountId: tx.toAccountId,
+      categoryId: tx.categoryId,
+      type: tx.type,
+      amount: tx.amount,
+      fee: feeVal,
+      description: tx.description.trim(),
+      merchantName: tx.merchantName,
+      date: tx.date,
+      isFromPlaid: false,
+      recurringId: tx.recurringId,
+      isAntExpense: Boolean(tx.isAntExpense || tx.categoryId === 'cat-ant'),
+      isApplied: shouldApplyNow,
+    };
+
+    setTransactions((prev) => [newTx, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+    if (balanceDelta !== 0) {
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === tx.accountId ? { ...a, balance: a.balance + balanceDelta } : a))
+      );
+    }
   };
 
   const transferBetweenAccounts = async ({
@@ -1478,7 +1544,35 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     }
 
-    await refreshAll();
+    const newTransfer: Transaction = {
+      id: txId,
+      accountId: fromAccountId,
+      toAccountId,
+      categoryId: 'cat-fees',
+      type: 'transfer',
+      amount,
+      fee: cleanFee,
+      description: autoDesc,
+      date,
+      isFromPlaid: false,
+      isApplied: shouldApplyNow,
+    };
+
+    setTransactions((prev) => [newTransfer, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+    if (shouldApplyNow) {
+      setAccounts((prev) =>
+        prev.map((a) => {
+          if (a.id === fromAccountId) return { ...a, balance: a.balance - (amount + cleanFee) };
+          if (a.id === toAccountId) {
+            return {
+              ...a,
+              balance: a.type === 'credit' ? Math.max(0, a.balance - amount) : a.balance + amount,
+            };
+          }
+          return a;
+        })
+      );
+    }
   };
 
   const revertTxBalanceEffect = async (db: any, target: Transaction) => {
@@ -2192,94 +2286,128 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [transactions, categories]
   );
 
+  const contextValue = useMemo<FinanceContextType>(
+    () => ({
+      loading,
+      accounts,
+      categories,
+      accountMap,
+      categoryMap,
+      transactions,
+      recurringItems,
+      monthlyBudgets,
+      savingsGoals,
+      loans,
+      installmentDebts,
+      lastDriveBackupAt,
+      recordDriveBackupTimestamp,
+      includedTotalBalance,
+      ownSavingsBalance,
+      excludedTotalBalance,
+      otherPeopleTotalBalance,
+      netWorthBalance,
+      hideOtherMoney,
+      toggleHideOtherMoney,
+      hideSavings,
+      toggleHideSavings,
+      isOtherPersonAccount,
+      isOwnSavingsAccount,
+      toggleAccountIncludeInTotal,
+      addManualAccount,
+      connectCustomUSBank,
+      updateAccountBalanceAndMask,
+      updateCreditCardDetails,
+      deleteAccount,
+      reorderAccounts,
+      moveAccount,
+      addCategory,
+      updateCategory,
+      deleteCategory,
+      addMonthlyBudget,
+      updateMonthlyBudget,
+      addManualSpendToBudget,
+      deleteMonthlyBudget,
+      getBudgetSpentAmount,
+      addSavingsGoal,
+      updateSavingsGoalAmount,
+      deleteSavingsGoal,
+      addLoanRecord,
+      updateLoanRecord,
+      registerLoanPayment,
+      deleteLoanRecord,
+      addInstallmentDebt,
+      updateInstallmentDebt,
+      registerInstallmentPayment,
+      deleteInstallmentDebt,
+      addTransaction,
+      updateTransaction,
+      importBankMovementsText,
+      transferBetweenAccounts,
+      deleteTransaction,
+      addRecurringItem,
+      updateRecurringItem,
+      updateRecurringReminderDays,
+      toggleRecurringReimbursed,
+      updateRecurringSharing,
+      confirmRecurringItem,
+      postponeRecurringItem,
+      skipRecurringCycle,
+      deleteRecurringItem,
+      getCategoryBreakdown,
+      userProfile,
+      securitySettings,
+      hasCompletedOnboarding,
+      updateUserProfile,
+      updateSecuritySettings,
+      setHasCompletedOnboarding,
+      loginUser,
+      logoutUser,
+      isDriveConnected,
+      driveEmail,
+      connectGoogleDrive,
+      disconnectGoogleDrive,
+      autoDriveBackupEnabled,
+      toggleAutoDriveBackup,
+      performSilentBackup,
+      resetToZero,
+      exportBackupJson,
+      importBackupJson,
+      refreshAll,
+    }),
+    [
+      loading,
+      accounts,
+      categories,
+      accountMap,
+      categoryMap,
+      transactions,
+      recurringItems,
+      monthlyBudgets,
+      savingsGoals,
+      loans,
+      installmentDebts,
+      lastDriveBackupAt,
+      includedTotalBalance,
+      ownSavingsBalance,
+      excludedTotalBalance,
+      otherPeopleTotalBalance,
+      netWorthBalance,
+      hideOtherMoney,
+      hideSavings,
+      isOtherPersonAccount,
+      isOwnSavingsAccount,
+      userProfile,
+      securitySettings,
+      hasCompletedOnboarding,
+      isDriveConnected,
+      driveEmail,
+      autoDriveBackupEnabled,
+      refreshAll,
+    ]
+  );
+
   return (
-    <FinanceContext.Provider
-      value={{
-        loading,
-        accounts,
-        categories,
-        transactions,
-        recurringItems,
-        monthlyBudgets,
-        savingsGoals,
-        loans,
-        installmentDebts,
-        lastDriveBackupAt,
-        recordDriveBackupTimestamp,
-        includedTotalBalance,
-        ownSavingsBalance,
-        excludedTotalBalance,
-        otherPeopleTotalBalance,
-        netWorthBalance,
-        hideOtherMoney,
-        toggleHideOtherMoney,
-        hideSavings,
-        toggleHideSavings,
-        isOtherPersonAccount,
-        isOwnSavingsAccount,
-        toggleAccountIncludeInTotal,
-        addManualAccount,
-        connectCustomUSBank,
-        updateAccountBalanceAndMask,
-        updateCreditCardDetails,
-        deleteAccount,
-        reorderAccounts,
-        moveAccount,
-        addCategory,
-        updateCategory,
-        deleteCategory,
-        addMonthlyBudget,
-        updateMonthlyBudget,
-        addManualSpendToBudget,
-        deleteMonthlyBudget,
-        getBudgetSpentAmount,
-        addSavingsGoal,
-        updateSavingsGoalAmount,
-        deleteSavingsGoal,
-        addLoanRecord,
-        updateLoanRecord,
-        registerLoanPayment,
-        deleteLoanRecord,
-        addInstallmentDebt,
-        updateInstallmentDebt,
-        registerInstallmentPayment,
-        deleteInstallmentDebt,
-        addTransaction,
-        updateTransaction,
-        importBankMovementsText,
-        transferBetweenAccounts,
-        deleteTransaction,
-        addRecurringItem,
-        updateRecurringItem,
-        updateRecurringReminderDays,
-        toggleRecurringReimbursed,
-        updateRecurringSharing,
-        confirmRecurringItem,
-        postponeRecurringItem,
-        skipRecurringCycle,
-        deleteRecurringItem,
-        getCategoryBreakdown,
-        userProfile,
-        securitySettings,
-        hasCompletedOnboarding,
-        updateUserProfile,
-        updateSecuritySettings,
-        setHasCompletedOnboarding,
-        loginUser,
-        logoutUser,
-        isDriveConnected,
-        driveEmail,
-        connectGoogleDrive,
-        disconnectGoogleDrive,
-        autoDriveBackupEnabled,
-        toggleAutoDriveBackup,
-        performSilentBackup,
-        resetToZero,
-        exportBackupJson,
-        importBackupJson,
-        refreshAll,
-      }}
-    >
+    <FinanceContext.Provider value={contextValue}>
       {children}
     </FinanceContext.Provider>
   );

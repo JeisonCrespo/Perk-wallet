@@ -172,29 +172,45 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
     );
   `);
 
-  // Migraciones seguras para bases de datos ya creadas
-  try { await db.execAsync(`ALTER TABLE transactions ADD COLUMN fee REAL NOT NULL DEFAULT 0;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE transactions ADD COLUMN to_account_id TEXT;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE transactions ADD COLUMN is_ant_expense INTEGER NOT NULL DEFAULT 0;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE accounts ADD COLUMN credit_limit REAL DEFAULT 0;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE accounts ADD COLUMN closing_day INTEGER DEFAULT 0;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE accounts ADD COLUMN due_day INTEGER DEFAULT 0;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE accounts ADD COLUMN owner_name TEXT;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE accounts ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE recurring_items ADD COLUMN reminder_days INTEGER NOT NULL DEFAULT 1;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE recurring_items ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 0;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE recurring_items ADD COLUMN shared_with_names TEXT;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE recurring_items ADD COLUMN shared_people_count INTEGER NOT NULL DEFAULT 1;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE recurring_items ADD COLUMN my_share_amount REAL DEFAULT 0;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE recurring_items ADD COLUMN reimbursed_this_cycle INTEGER NOT NULL DEFAULT 0;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE loans ADD COLUMN account_id TEXT;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE loans ADD COLUMN category TEXT;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE loans ADD COLUMN fee REAL NOT NULL DEFAULT 0;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE transactions ADD COLUMN is_applied INTEGER NOT NULL DEFAULT 1;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE installment_debts ADD COLUMN frequency TEXT DEFAULT 'monthly';`); } catch {}
-  try { await db.execAsync(`ALTER TABLE installment_debts ADD COLUMN first_due_date TEXT;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE installment_debts ADD COLUMN reminder_days INTEGER DEFAULT 1;`); } catch {}
-  try { await db.execAsync(`ALTER TABLE installment_debts ADD COLUMN account_id TEXT;`); } catch {}
+  const versionRow = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version;');
+  const currentVersion = versionRow?.user_version ?? 0;
+
+  if (currentVersion < 1) {
+    // Migraciones seguras para bases de datos ya creadas (una sola vez vía PRAGMA user_version)
+    try { await db.execAsync(`ALTER TABLE transactions ADD COLUMN fee REAL NOT NULL DEFAULT 0;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE transactions ADD COLUMN to_account_id TEXT;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE transactions ADD COLUMN is_ant_expense INTEGER NOT NULL DEFAULT 0;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE accounts ADD COLUMN credit_limit REAL DEFAULT 0;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE accounts ADD COLUMN closing_day INTEGER DEFAULT 0;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE accounts ADD COLUMN due_day INTEGER DEFAULT 0;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE accounts ADD COLUMN owner_name TEXT;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE accounts ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE recurring_items ADD COLUMN reminder_days INTEGER NOT NULL DEFAULT 1;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE recurring_items ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 0;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE recurring_items ADD COLUMN shared_with_names TEXT;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE recurring_items ADD COLUMN shared_people_count INTEGER NOT NULL DEFAULT 1;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE recurring_items ADD COLUMN my_share_amount REAL DEFAULT 0;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE recurring_items ADD COLUMN reimbursed_this_cycle INTEGER NOT NULL DEFAULT 0;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE loans ADD COLUMN account_id TEXT;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE loans ADD COLUMN category TEXT;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE loans ADD COLUMN fee REAL NOT NULL DEFAULT 0;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE transactions ADD COLUMN is_applied INTEGER NOT NULL DEFAULT 1;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE installment_debts ADD COLUMN frequency TEXT DEFAULT 'monthly';`); } catch {}
+    try { await db.execAsync(`ALTER TABLE installment_debts ADD COLUMN first_due_date TEXT;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE installment_debts ADD COLUMN reminder_days INTEGER DEFAULT 1;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE installment_debts ADD COLUMN account_id TEXT;`); } catch {}
+
+    await db.execAsync(`
+      CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
+      CREATE INDEX IF NOT EXISTS idx_transactions_account_id ON transactions(account_id);
+      CREATE INDEX IF NOT EXISTS idx_transactions_category_id ON transactions(category_id);
+      CREATE INDEX IF NOT EXISTS idx_transactions_applied_date ON transactions(is_applied, date);
+      CREATE INDEX IF NOT EXISTS idx_recurring_next_due_date ON recurring_items(next_due_date);
+    `);
+
+    await seedDefaultCategoriesOnly(db);
+    await db.execAsync('PRAGMA user_version = 1;');
+  }
 
   const initializedFlag = await db.getFirstAsync<{ value: string }>(
     "SELECT value FROM app_settings WHERE key = 'db_seeded'"

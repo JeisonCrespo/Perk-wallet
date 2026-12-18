@@ -62,7 +62,7 @@ export const KeyboardSafeModal: React.FC<KeyboardSafeModalProps> = ({
       <KeyboardAvoidingView
         style={[
           styles.modalOverlay,
-          { backgroundColor: isDark ? 'rgba(2, 6, 23, 0.85)' : 'rgba(15, 23, 42, 0.5)' },
+          { backgroundColor: isDark ? 'rgba(7, 19, 15, 0.82)' : 'rgba(11, 31, 24, 0.45)' },
           Platform.OS === 'android' && keyboardHeight > 0
             ? { paddingBottom: keyboardHeight }
             : null,
@@ -73,8 +73,8 @@ export const KeyboardSafeModal: React.FC<KeyboardSafeModalProps> = ({
           style={[
             styles.modalCard,
             {
-              backgroundColor: colors.card,
-              borderColor: colors.cardBorder,
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
               maxHeight: maxCardHeight,
             },
           ]}
@@ -95,18 +95,15 @@ export const KeyboardSafeModal: React.FC<KeyboardSafeModalProps> = ({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(2, 6, 23, 0.85)',
     justifyContent: 'flex-end',
   },
   modalCard: {
-    backgroundColor: '#0F172A',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
     paddingTop: 20,
     paddingBottom: 16,
     borderTopWidth: 1,
-    borderColor: '#1E293B',
   },
   scrollInner: {
     paddingBottom: 12,

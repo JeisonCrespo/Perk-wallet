@@ -1,9 +1,10 @@
-import React, { useState, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
+  SectionList,
   TouchableOpacity,
   Modal,
   TextInput,
@@ -15,13 +16,14 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFinance } from '../../src/context/FinanceContext';
-import { Transaction, TransactionType } from '../../src/types/finance';
+import { Transaction, TransactionType, RecurringItem } from '../../src/types/finance';
 import { SmartIcon } from '../../src/components/BrandIcon';
+import { TransactionRow } from '../../src/components/TransactionRow';
 import { KeyboardSafeModal } from '../../src/components/KeyboardSafeModal';
 import { AccountSelectorField, CategorySelectorField } from '../../src/components/PickerModal';
 import { DateField } from '../../src/components/DatePickerModal';
 import { OnboardingView } from '../../src/components/OnboardingView';
-import { useTheme, ThemeColors } from '../../src/context/ThemeContext';
+import { useTheme, ThemeColors, FONTS, MONEY_TEXT_STYLE } from '../../src/context/ThemeContext';
 import { formatMoney, getCurrencyPrefix, POPULAR_CURRENCIES } from '../../src/constants/currencies';
 
 export default function DashboardScreen() {
@@ -32,6 +34,8 @@ export default function DashboardScreen() {
   const {
     accounts,
     categories,
+    accountMap,
+    categoryMap,
     transactions,
     recurringItems,
     savingsGoals,
@@ -63,12 +67,12 @@ export default function DashboardScreen() {
   const [showCurrencyModal, setShowCurrencyModal] = useState(false);
   const [currencySearch, setCurrencySearch] = useState('');
 
-  const scrollRef = useRef<any>(null);
+  const scrollRef = useRef<SectionList<Transaction, { title: string; date: string; dayTotal: number; data: Transaction[] }> | null>(null);
 
   // Al cambiar y volver a esta pestaña, siempre volver al inicio (arriba del todo)
   useFocusEffect(
     useCallback(() => {
-      scrollRef.current?.scrollTo({ y: 0, animated: false });
+      scrollRef.current?.getScrollResponder()?.scrollTo?.({ y: 0, animated: false });
     }, [])
   );
 
@@ -90,10 +94,10 @@ export default function DashboardScreen() {
   const [gWalletText, setGWalletText] = useState('');
   const [gWalletAccId, setGWalletAccId] = useState('');
 
-  // Modal Rápido y Filtro de Gastos Hormiga 🐜
+  // Modal Rápido y Filtro de Gastos Hormiga
   const [showAntModal, setShowAntModal] = useState(false);
   const [antAmount, setAntAmount] = useState('');
-  const [antPreset, setAntPreset] = useState('☕ Café / Starbucks');
+  const [antPreset, setAntPreset] = useState('Café / Starbucks');
   const [antCustomDesc, setAntCustomDesc] = useState('');
   const [antAccId, setAntAccId] = useState('');
   const [onlyAntFilter, setOnlyAntFilter] = useState(false);
@@ -107,9 +111,19 @@ export default function DashboardScreen() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
   const [isAntExpense, setIsAntExpense] = useState(false);
 
-  // Buscador y Filtro por Mes en Historial (#1 pedido)
+  // Buscador con debounce de 200 ms y Filtro por Mes en Historial
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
+
+  // Menú "Más" para ítems Por Confirmar
+  const [moreRecurringItem, setMoreRecurringItem] = useState<RecurringItem | null>(null);
 
   // Límite de movimientos en pantalla principal + Calendario "Ver más"
   const MAX_RECENT_TX = 6;
@@ -130,15 +144,20 @@ export default function DashboardScreen() {
   }, [accounts, cur, isOtherPersonAccount, isOwnSavingsAccount]);
 
   const today = new Date().toISOString().split('T')[0];
+  const yesterday = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return d.toISOString().split('T')[0];
+  }, []);
   const [txDate, setTxDate] = useState(today);
 
   const dueRecurring = useMemo(() => {
     return recurringItems.filter((item) => {
       if (item.nextDueDate > today) return false;
-      const acc = accounts.find((a) => a.id === item.accountId);
+      const acc = accountMap.get(item.accountId);
       return (acc?.currency || 'USD') === cur;
     });
-  }, [recurringItems, accounts, today, cur]);
+  }, [recurringItems, accountMap, today, cur]);
 
   // Obtener lista única de meses (YYYY-MM) presentes en las transacciones
   const availableMonths = useMemo(() => {
@@ -154,7 +173,7 @@ export default function DashboardScreen() {
 
   const filteredTransactions = useMemo(() => {
     return transactions.filter((tx) => {
-      const txAcc = accounts.find((a) => a.id === tx.accountId);
+      const txAcc = accountMap.get(tx.accountId);
       if ((txAcc?.currency || 'USD') !== cur) return false;
 
       const matchesMonth =
@@ -164,20 +183,20 @@ export default function DashboardScreen() {
       if (onlyAntFilter && !(tx.isAntExpense || tx.categoryId === 'cat-ant')) {
         return false;
       }
-      if (!searchQuery.trim()) return true;
+      if (!debouncedSearchQuery.trim()) return true;
 
-      const q = searchQuery.toLowerCase();
-      const cat = categories.find((c) => c.id === tx.categoryId);
-      const acc = accounts.find((a) => a.id === tx.accountId);
+      const q = debouncedSearchQuery.toLowerCase();
+      const cat = categoryMap.get(tx.categoryId);
+      const acc = accountMap.get(tx.accountId);
       return (
         tx.description.toLowerCase().includes(q) ||
         (cat?.name.toLowerCase().includes(q) ?? false) ||
         (acc?.name.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [transactions, selectedMonth, onlyAntFilter, searchQuery, categories, accounts]);
+  }, [transactions, selectedMonth, onlyAntFilter, debouncedSearchQuery, categoryMap, accountMap, cur]);
 
-  // Resumen mensual de Gastos Hormiga 🐜
+  // Resumen mensual de Gastos Hormiga
   const currentMonthPrefix = today.slice(0, 7);
   const antExpensesThisMonth = useMemo(() => {
     return transactions.filter(
@@ -197,6 +216,88 @@ export default function DashboardScreen() {
       .filter((t) => t.type === 'expense')
       .reduce((sum, t) => sum + t.amount + (t.fee || 0), 0);
   }, [filteredTransactions]);
+
+  const runwayMetrics = useMemo(() => {
+    const curPrefix = today.slice(0, 7);
+    const daysElapsed = Math.max(1, parseInt(today.slice(8, 10), 10) || 1);
+    const monthExpenses = transactions
+      .filter((t) => {
+        if (t.type !== 'expense' || !t.date.startsWith(curPrefix)) return false;
+        const acc = accountMap.get(t.accountId);
+        return (acc?.currency || 'USD') === cur;
+      })
+      .reduce((sum, t) => sum + t.amount + (t.fee || 0), 0);
+
+    const dailyBurnRate = monthExpenses / daysElapsed;
+    const availableFunds = Math.max(0, includedTotalBalance);
+    const runwayDays =
+      dailyBurnRate <= 0
+        ? availableFunds > 0
+          ? 999
+          : 0
+        : Math.floor(availableFunds / dailyBurnRate);
+
+    const nextIncome = recurringItems
+      .filter((r) => {
+        if (r.type !== 'income') return false;
+        const acc = accountMap.get(r.accountId);
+        return (acc?.currency || 'USD') === cur;
+      })
+      .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate))[0];
+
+    let daysToNextPaycheck = 15;
+    if (nextIncome) {
+      const diffMs = new Date(`${nextIncome.nextDueDate}T00:00:00`).getTime() - new Date(`${today}T00:00:00`).getTime();
+      daysToNextPaycheck = Math.max(1, Math.ceil(diffMs / 86400000));
+    }
+
+    const ratio = daysToNextPaycheck > 0 ? Math.min(1, runwayDays / daysToNextPaycheck) : 1;
+    return {
+      dailyBurnRate,
+      runwayDays,
+      daysToNextPaycheck,
+      progressPct: Math.round(ratio * 100),
+      isHealthy: runwayDays >= daysToNextPaycheck,
+    };
+  }, [transactions, accounts, cur, today, includedTotalBalance, recurringItems]);
+
+  const groupedTransactionSections = useMemo(() => {
+    const slice = filteredTransactions.slice(0, MAX_RECENT_TX);
+    const groups: { title: string; date: string; dayTotal: number; data: Transaction[] }[] = [];
+    const map = new Map<string, { title: string; date: string; dayTotal: number; data: Transaction[] }>();
+    for (const tx of slice) {
+      let g = map.get(tx.date);
+      if (!g) {
+        const label = tx.date === today ? 'Hoy' : tx.date === yesterday ? 'Ayer' : tx.date;
+        g = { title: label, date: tx.date, dayTotal: 0, data: [] };
+        map.set(tx.date, g);
+        groups.push(g);
+      }
+      g.data.push(tx);
+      if (tx.type === 'income') {
+        g.dayTotal += tx.amount;
+      } else if (tx.type === 'expense') {
+        g.dayTotal -= tx.amount + (tx.fee || 0);
+      }
+    }
+    return groups;
+  }, [filteredTransactions, today, yesterday]);
+
+  const handlePressTx = useCallback(
+    (tx: Transaction) => {
+      setEditingTx(tx);
+      setEditTxType(tx.type);
+      setEditTxAmount(String(tx.amount));
+      setEditTxFee(tx.fee ? String(tx.fee) : '');
+      setEditTxDesc(tx.description);
+      setEditTxDate(tx.date);
+      setEditTxAccId(tx.accountId);
+      setEditTxToAccId(tx.toAccountId || accounts[1]?.id || accounts[0]?.id || '');
+      setEditTxCatId(tx.categoryId);
+      setEditTxIsAnt(Boolean(tx.isAntExpense || tx.categoryId === 'cat-ant'));
+    },
+    [accounts]
+  );
 
   const openNewTransactionModal = (initialType: TransactionType = 'expense') => {
     setTxType(initialType);
@@ -275,10 +376,87 @@ export default function DashboardScreen() {
 
   return (
     <View style={styles.container}>
-      <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <SectionList
+        ref={scrollRef}
+        sections={groupedTransactionSections}
+        keyExtractor={(item) => item.id}
+        initialNumToRender={12}
+        stickySectionHeadersEnabled={false}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        renderSectionHeader={({ section }) => (
+          <View style={[styles.dayGroupHeader, { paddingHorizontal: 20 }]}>
+            <Text style={styles.dayGroupDate}>{section.title}</Text>
+            <Text
+              style={[
+                styles.dayGroupTotal,
+                MONEY_TEXT_STYLE,
+                {
+                  color:
+                    section.dayTotal > 0
+                      ? colors.primary
+                      : section.dayTotal < 0
+                      ? colors.danger
+                      : colors.textSecondary,
+                },
+              ]}
+            >
+              {section.dayTotal > 0 ? '+' : section.dayTotal < 0 ? '-' : ''}
+              {formatMoney(Math.abs(section.dayTotal), cur)}
+            </Text>
+          </View>
+        )}
+        renderItem={({ item: tx }) => (
+          <View style={{ paddingHorizontal: 20 }}>
+            <TransactionRow
+              tx={tx}
+              category={categoryMap.get(tx.categoryId)}
+              account={accountMap.get(tx.accountId)}
+              destAccount={tx.toAccountId ? accountMap.get(tx.toAccountId) : undefined}
+              currency={cur}
+              colors={colors}
+              onPress={handlePressTx}
+            />
+          </View>
+        )}
+        ListEmptyComponent={
+          <View style={{ paddingHorizontal: 20 }}>
+            <View style={styles.emptyState}>
+              <Ionicons name="sparkles-outline" size={30} color={colors.info} />
+              <Text style={styles.emptyStateTitle}>Sin movimientos que coincidan</Text>
+              <Text style={styles.emptyStateSub}>
+                Usa los botones de arriba para anotar un gasto, ingreso o transferencia.
+              </Text>
+            </View>
+          </View>
+        }
+        ListFooterComponent={
+          filteredTransactions.length > 0 ? (
+            <View style={{ paddingHorizontal: 20 }}>
+              <TouchableOpacity
+                style={styles.calendarMoreBtn}
+                activeOpacity={0.75}
+                onPress={() => {
+                  setSelectedCalDate(today);
+                  const now = new Date();
+                  setCalMonth({ year: now.getFullYear(), month: now.getMonth() });
+                  setShowCalendarHistoryModal(true);
+                }}
+              >
+                <Ionicons name="calendar-outline" size={18} color={colors.info} />
+                <Text style={styles.calendarMoreBtnText}>
+                  {filteredTransactions.length > MAX_RECENT_TX
+                    ? `Ver más en Calendario (${filteredTransactions.length - MAX_RECENT_TX} más)`
+                    : `Ver historial en Calendario (${filteredTransactions.length})`}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : undefined
+        }
+        ListHeaderComponent={
+          <>
         {/* Encabezado Superior Continuo Estilo Mockup (Sin doble barra) */}
-        <View style={[styles.topHeroWrapper, { paddingTop: Math.max(insets.top + 8, 38) }]}>
-          {/* Fila del Perfil */}
+        <View style={[styles.topHeaderArea, { paddingTop: Math.max(insets.top + 8, 34) }]}>
           <View style={styles.topProfileBar}>
             <TouchableOpacity
               style={styles.profileInfoRow}
@@ -289,12 +467,12 @@ export default function DashboardScreen() {
                 {userProfile.avatarUri ? (
                   <Image source={{ uri: userProfile.avatarUri }} style={styles.avatarImg} />
                 ) : (
-                  <Text style={{ color: '#064E3B', fontWeight: '800', fontSize: 15 }}>
+                  <Text style={styles.avatarInitial}>
                     {(userProfile.name || 'J').charAt(0).toUpperCase()}
                   </Text>
                 )}
               </View>
-              <View style={{ marginLeft: 10 }}>
+              <View style={{ marginLeft: 12 }}>
                 <Text style={styles.greetingText}>Hola, de nuevo</Text>
                 <Text style={styles.profileNameText}>{userProfile.name || 'Usuario'}</Text>
               </View>
@@ -304,182 +482,254 @@ export default function DashboardScreen() {
               style={styles.bellBtn}
               onPress={() => router.push('/(tabs)/categories')}
             >
-              <Ionicons name="notifications-outline" size={20} color="#F0FDF4" />
+              <Ionicons name="notifications-outline" size={20} color={colors.text} />
               {dueRecurring.length > 0 && <View style={styles.bellDot} />}
             </TouchableOpacity>
           </View>
 
-          {/* Saldo Principal */}
-          <View style={styles.heroHeaderRow}>
-            <Text style={styles.heroLabel}>Total Balance</Text>
+          {/* Tarjeta de Saldo (radio 28) */}
+          <View style={styles.heroCard}>
+            <View style={styles.heroHeaderRow}>
+              <Text style={styles.heroLabel}>Saldo disponible</Text>
 
-            <TouchableOpacity
-              style={styles.currencyBadge}
-              onPress={() => {
-                setCurrencySearch('');
-                setShowCurrencyModal(true);
-              }}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.currencyBadgeText}>{cur} ▾</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.currencyBadge}
+                onPress={() => {
+                  setCurrencySearch('');
+                  setShowCurrencyModal(true);
+                }}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.currencyBadgeText}>{cur}</Text>
+                <Ionicons name="chevron-down" size={14} color={colors.primary} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.heroBalance} numberOfLines={1} adjustsFontSizeToFit>
+              {formatMoney(includedTotalBalance, cur, true)}
+            </Text>
+
+            {/* Desglose de Sub-balances: Mis Ahorros, Dinero Ajeno, Patrimonio */}
+            <View style={styles.subBalancesRow}>
+              <View style={styles.subBalanceBox}>
+                <Text style={styles.subBalanceLabel} numberOfLines={1}>Mis ahorros</Text>
+                <Text style={[styles.subBalanceValue, { color: colors.primary }]} numberOfLines={1} adjustsFontSizeToFit>
+                  {formatMoney(ownSavingsBalance, cur, true)}
+                </Text>
+              </View>
+              <View style={styles.subBalanceDivider} />
+              <TouchableOpacity
+                style={styles.subBalanceBox}
+                onPress={toggleHideOtherMoney}
+                activeOpacity={0.7}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Text style={styles.subBalanceLabel} numberOfLines={1}>Dinero ajeno</Text>
+                  <Ionicons
+                    name={hideOtherMoney ? 'eye-off-outline' : 'eye-outline'}
+                    size={12}
+                    color={colors.textSecondary}
+                  />
+                </View>
+                <Text style={[styles.subBalanceValue, { color: colors.warning }]} numberOfLines={1} adjustsFontSizeToFit>
+                  {hideOtherMoney
+                    ? '••••••'
+                    : formatMoney(otherPeopleTotalBalance, cur, true)}
+                </Text>
+              </TouchableOpacity>
+              <View style={styles.subBalanceDivider} />
+              <View style={styles.subBalanceBox}>
+                <Text style={styles.subBalanceLabel} numberOfLines={1}>Patrimonio</Text>
+                <Text style={[styles.subBalanceValue, { color: colors.info }]} numberOfLines={1} adjustsFontSizeToFit>
+                  {formatMoney(netWorthBalance, cur, true)}
+                </Text>
+              </View>
+            </View>
+
+            {/* Desglose de cuentas separadas / dinero ajeno */}
+            {accounts.some((a) => isOtherPersonAccount(a)) && (
+              <View style={styles.separatedBoxInHero}>
+                <TouchableOpacity
+                  onPress={toggleHideOtherMoney}
+                  activeOpacity={0.7}
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    minHeight: 36,
+                    marginBottom: hideOtherMoney ? 0 : 6,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, marginRight: 8 }}>
+                    <Ionicons name="people-outline" size={14} color={colors.textSecondary} />
+                    <Text style={styles.separatedTitleText} numberOfLines={1}>
+                      Cuentas separadas / Dinero ajeno
+                    </Text>
+                    <Text style={styles.separatedBadgeText}>
+                      {hideOtherMoney ? '(Oculto)' : ''}
+                    </Text>
+                  </View>
+                  {otherPeopleTotalBalance > 0 && (
+                    <Text style={styles.separatedSumText} numberOfLines={1} adjustsFontSizeToFit>
+                      {hideOtherMoney
+                        ? '••••••'
+                        : formatMoney(otherPeopleTotalBalance, cur)}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+
+                {!hideOtherMoney && (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                    {accounts
+                      .filter((a) => isOtherPersonAccount(a))
+                      .map((sep) => (
+                        <View key={sep.id} style={styles.separatedPill}>
+                          <Text style={styles.separatedPillText} numberOfLines={1} ellipsizeMode="tail">
+                            {sep.ownerName ? `${sep.ownerName}: ` : `${sep.name}: `}
+                            <Text style={MONEY_TEXT_STYLE}>
+                              {formatMoney(sep.balance, cur)}
+                            </Text>
+                          </Text>
+                        </View>
+                      ))}
+                  </View>
+                )}
+              </View>
+            )}
           </View>
 
-          <Text style={styles.heroBalance} numberOfLines={1} adjustsFontSizeToFit>
-            {formatMoney(includedTotalBalance, cur, true)}
-          </Text>
-
-          {/* Botones de Acción: + Registrar, ↗ Pasar, 🐜 Hormiga */}
-          <View style={styles.heroActionRow}>
+          {/* 4 Acciones rápidas circulares */}
+          <View style={styles.quickCircleRow}>
             <TouchableOpacity
-              style={styles.heroAddBtn}
+              style={styles.quickCircleItem}
               onPress={() => openNewTransactionModal('expense')}
+              activeOpacity={0.8}
             >
-              <Ionicons name="add" size={17} color="#F0FDF4" />
-              <Text style={styles.heroAddBtnText}>Registrar</Text>
+              <View style={[styles.quickCircleBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}>
+                <Ionicons name="add" size={22} color={colors.onPrimary} />
+              </View>
+              <Text style={styles.quickCircleLabel}>Registrar</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.heroTransferBtn}
+              style={styles.quickCircleItem}
               onPress={() => openNewTransactionModal('transfer')}
+              activeOpacity={0.8}
             >
-              <Ionicons name="arrow-up-outline" size={16} color="#064E3B" style={{ transform: [{ rotate: '45deg' }] }} />
-              <Text style={styles.heroTransferBtnText}>Pasar</Text>
+              <View style={styles.quickCircleBtn}>
+                <Ionicons name="swap-horizontal-outline" size={20} color={colors.text} />
+              </View>
+              <Text style={styles.quickCircleLabel}>Pasar</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.heroMoreBtn}
+              style={styles.quickCircleItem}
               onPress={() => {
                 setAntAccId(sortedAccountsForSelection[0]?.id || accounts[0]?.id || '');
                 setAntAmount('');
-                setAntPreset('☕ Café / Starbucks');
+                setAntPreset('Café / Starbucks');
                 setAntCustomDesc('');
                 setShowAntModal(true);
               }}
+              activeOpacity={0.8}
             >
-              <Text style={{ fontSize: 13 }}>🐜</Text>
-              <Text style={styles.heroMoreBtnText}>Hormiga</Text>
+              <View style={styles.quickCircleBtn}>
+                <Ionicons name="cafe-outline" size={20} color={colors.warning} />
+              </View>
+              <Text style={styles.quickCircleLabel}>Hormiga</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.quickCircleItem}
+              onPress={() => {
+                setCalMonth({ year: new Date().getFullYear(), month: new Date().getMonth() });
+                setSelectedCalDate(today);
+                setShowCalendarHistoryModal(true);
+              }}
+              activeOpacity={0.8}
+            >
+              <View style={styles.quickCircleBtn}>
+                <Ionicons name="calendar-outline" size={20} color={colors.info} />
+              </View>
+              <Text style={styles.quickCircleLabel}>Calendario</Text>
             </TouchableOpacity>
           </View>
+        </View>
 
-          {/* Desglose de Sub-balances: Mis Ahorros, Dinero Ajeno, Patrimonio */}
-          <View style={styles.subBalancesRow}>
-            <View style={styles.subBalanceBox}>
-              <Text style={styles.subBalanceLabel} numberOfLines={1}>Mis Ahorros</Text>
-              <Text style={[styles.subBalanceValue, { color: '#A7F3D0' }]} numberOfLines={1} adjustsFontSizeToFit>
-                {formatMoney(ownSavingsBalance, cur, true)}
-              </Text>
-            </View>
-            <View style={styles.subBalanceDivider} />
-            <TouchableOpacity
-              style={styles.subBalanceBox}
-              onPress={toggleHideOtherMoney}
-              activeOpacity={0.7}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Text style={styles.subBalanceLabel} numberOfLines={1}>Dinero Ajeno</Text>
+        <View style={{ paddingHorizontal: 20 }}>
+
+        {/* Tarjeta de Runway con barra de progreso */}
+        <TouchableOpacity
+          style={styles.runwayCard}
+          activeOpacity={0.85}
+          onPress={() => router.push({ pathname: '/(tabs)/analytics', params: { tab: 'budgets' } })}
+        >
+          <View style={styles.runwayHeaderRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+              <View style={styles.runwayIconBox}>
                 <Ionicons
-                  name={hideOtherMoney ? 'eye-off-outline' : 'eye-outline'}
-                  size={12}
-                  color="#A7F3D0"
+                  name="speedometer-outline"
+                  size={20}
+                  color={runwayMetrics.isHealthy ? colors.primary : colors.warning}
                 />
               </View>
-              <Text style={[styles.subBalanceValue, { color: '#FCD34D' }]} numberOfLines={1} adjustsFontSizeToFit>
-                {hideOtherMoney
-                  ? '••••••'
-                  : formatMoney(otherPeopleTotalBalance, cur, true)}
-              </Text>
-            </TouchableOpacity>
-            <View style={styles.subBalanceDivider} />
-            <View style={styles.subBalanceBox}>
-              <Text style={styles.subBalanceLabel} numberOfLines={1}>Patrimonio</Text>
-              <Text style={[styles.subBalanceValue, { color: '#93C5FD' }]} numberOfLines={1} adjustsFontSizeToFit>
-                {formatMoney(netWorthBalance, cur, true)}
-              </Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.runwayTitle}>Runway financiero</Text>
+                <Text style={styles.runwaySub}>
+                  Gasto diario promedio: {formatMoney(runwayMetrics.dailyBurnRate, cur)}/día
+                </Text>
+              </View>
             </View>
-          </View>
-
-          {/* Desglose de cuentas separadas / dinero ajeno */}
-          {accounts.some((a) => isOtherPersonAccount(a)) && (
-            <View style={styles.separatedBoxInHero}>
-              <TouchableOpacity
-                onPress={toggleHideOtherMoney}
-                activeOpacity={0.7}
-                style={{
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: hideOtherMoney ? 0 : 6,
-                }}
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text
+                style={[
+                  styles.runwayDaysValue,
+                  { color: runwayMetrics.isHealthy ? colors.primary : colors.warning },
+                ]}
               >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, marginRight: 8 }}>
-                  <Text style={styles.separatedTitleText} numberOfLines={1}>
-                    👤 Cuentas Separadas / Dinero Ajeno:
-                  </Text>
-                  <Text style={styles.separatedBadgeText}>
-                    {hideOtherMoney ? '(Oculto)' : ''}
-                  </Text>
-                </View>
-                {otherPeopleTotalBalance > 0 && (
-                  <Text style={styles.separatedSumText} numberOfLines={1} adjustsFontSizeToFit>
-                    {hideOtherMoney
-                      ? '••••••'
-                      : formatMoney(otherPeopleTotalBalance, cur)}
-                  </Text>
-                )}
-              </TouchableOpacity>
-
-              {!hideOtherMoney && (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-                  {accounts
-                    .filter((a) => isOtherPersonAccount(a))
-                    .map((sep) => (
-                      <View key={sep.id} style={styles.separatedPill}>
-                        <Text style={styles.separatedPillText} numberOfLines={1} ellipsizeMode="tail">
-                          {sep.ownerName ? `${sep.ownerName}: ` : `${sep.name}: `}
-                          <Text style={{ fontWeight: '800' }}>
-                            {formatMoney(sep.balance, cur)}
-                          </Text>
-                        </Text>
-                      </View>
-                    ))}
-                </View>
-              )}
+                {runwayMetrics.runwayDays >= 999 ? '999+' : runwayMetrics.runwayDays} días
+              </Text>
+              <Text style={styles.runwayDaysHint}>
+                Próx. ingreso en {runwayMetrics.daysToNextPaycheck}d
+              </Text>
             </View>
-          )}
-        </View>
+          </View>
 
-        <View style={{ paddingHorizontal: 16 }}>
+          <View style={styles.runwayProgressBg}>
+            <View
+              style={[
+                styles.runwayProgressFill,
+                {
+                  width: `${Math.max(4, runwayMetrics.progressPct)}%`,
+                  backgroundColor: runwayMetrics.isHealthy ? colors.primary : colors.warning,
+                },
+              ]}
+            />
+          </View>
 
-        {/* Banner Promocional / Insight Financiero Estilo Mockup "Invest Smarter, Earn Better" */}
-        <View style={styles.promoCard}>
-          <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={styles.promoCardBadge}>CONTROL INTELIGENTE</Text>
-            <Text style={styles.promoCardTitle}>Radar & Runway Financiero</Text>
-            <Text style={styles.promoCardSub}>
-              {antExpensesThisMonth.length === 0
-                ? 'Controla fugas de dinero hormiga y proyecta tus días de supervivencia.'
-                : `${antExpensesThisMonth.length} gasto(s) hormiga anotado(s) este mes (${formatMoney(antMonthTotal, cur)}).`}
+          <View style={styles.runwayFooterRow}>
+            <Text style={styles.runwayFooterText}>
+              {runwayMetrics.isHealthy
+                ? 'Tu saldo cubre hasta el próximo ingreso'
+                : 'Ritmo de gasto por encima del próximo ingreso'}
             </Text>
-            <TouchableOpacity
-              style={styles.promoExploreBtn}
-              onPress={() => router.push({ pathname: '/(tabs)/analytics', params: { tab: 'budgets' } })}
-            >
-              <Text style={styles.promoExploreBtnText}>Ver Presupuesto ↗</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Text style={styles.runwayLinkText}>Presupuesto</Text>
+              <Ionicons name="chevron-forward" size={14} color={colors.primary} />
+            </View>
           </View>
-          <View style={styles.promoGraphicCircle}>
-            <Ionicons name="trending-up" size={32} color="#A7F3D0" />
-          </View>
-        </View>
+        </TouchableOpacity>
 
-        {/* My Goals / Metas de Ahorro Progresivas Estilo Mockup */}
+        {/* Mis metas */}
         {savingsGoals.length > 0 && (
           <View style={styles.goalsSection}>
             <View style={styles.sectionHeaderSpread}>
-              <Text style={styles.sectionTitle}>My Goals</Text>
-              <TouchableOpacity onPress={() => router.push('/(tabs)/recurring')}>
-                <Text style={styles.viewAllText}>Ver todas ↗</Text>
+              <Text style={styles.sectionTitle}>Mis metas</Text>
+              <TouchableOpacity
+                onPress={() => router.push('/(tabs)/recurring')}
+                style={{ minHeight: 36, justifyContent: 'center' }}
+              >
+                <Text style={styles.viewAllText}>Ver todas</Text>
               </TouchableOpacity>
             </View>
 
@@ -489,15 +739,15 @@ export default function DashboardScreen() {
                 <View key={goal.id} style={styles.goalCard}>
                   <View style={styles.goalTopRow}>
                     <View style={styles.goalIconCircle}>
-                      <Ionicons name="leaf-outline" size={18} color="#064E3B" />
+                      <Ionicons name="leaf-outline" size={18} color={colors.primary} />
                     </View>
-                    <View style={{ flex: 1, marginLeft: 10 }}>
+                    <View style={{ flex: 1, marginLeft: 12 }}>
                       <Text style={styles.goalTitle}>{goal.title}</Text>
-                      <Text style={styles.goalSub}>
-                        ${goal.savedAmount.toLocaleString('en-US', { minimumFractionDigits: 0 })} / ${goal.targetAmount.toLocaleString('en-US', { minimumFractionDigits: 0 })}
+                      <Text style={[styles.goalSub, MONEY_TEXT_STYLE]}>
+                        {formatMoney(goal.savedAmount, cur)} / {formatMoney(goal.targetAmount, cur)}
                       </Text>
                     </View>
-                    <Text style={styles.goalPctText}>{pct.toFixed(0)}%</Text>
+                    <Text style={[styles.goalPctText, MONEY_TEXT_STYLE]}>{pct.toFixed(0)}%</Text>
                   </View>
                   <View style={styles.goalProgressBarBg}>
                     <View style={[styles.goalProgressBarFill, { width: `${pct}%` }]} />
@@ -508,19 +758,19 @@ export default function DashboardScreen() {
           </View>
         )}
 
-        {/* Banner de Recurrentes Pendientes de Confirmación Manual */}
+        {/* Por confirmar */}
         {dueRecurring.length > 0 && (
           <View style={styles.pendingSection}>
             <View style={styles.sectionHeader}>
-              <Ionicons name="notifications-outline" size={20} color="#FBBF24" />
+              <Ionicons name="notifications-outline" size={20} color={colors.warning} />
               <Text style={styles.pendingTitle}>
-                Por Confirmar ({dueRecurring.length}) — No se aplican solos
+                Por confirmar ({dueRecurring.length}) — No se aplican solos
               </Text>
             </View>
 
             {dueRecurring.map((rec) => {
-              const acc = accounts.find((a) => a.id === rec.accountId);
-              const cat = categories.find((c) => c.id === rec.categoryId);
+              const acc = accountMap.get(rec.accountId);
+              const cat = categoryMap.get(rec.categoryId);
               return (
                 <View key={rec.id} style={styles.pendingCard}>
                   <View style={styles.pendingTopRow}>
@@ -529,9 +779,9 @@ export default function DashboardScreen() {
                       color={cat?.color}
                       titleForAutoBrand={rec.title}
                       size={20}
-                      boxSize={38}
+                      boxSize={40}
                     />
-                    <View style={{ flex: 1, marginLeft: 10 }}>
+                    <View style={{ flex: 1, marginLeft: 12 }}>
                       <Text style={styles.pendingItemTitle}>{rec.title}</Text>
                       <Text style={styles.pendingItemSub}>
                         {acc?.name || 'Cuenta'} • Programado: {rec.nextDueDate}
@@ -540,10 +790,11 @@ export default function DashboardScreen() {
                     <Text
                       style={[
                         styles.pendingAmount,
-                        { color: rec.type === 'income' ? '#4ADE80' : '#F87171' },
+                        MONEY_TEXT_STYLE,
+                        { color: rec.type === 'income' ? colors.primary : colors.danger },
                       ]}
                     >
-                      {rec.type === 'income' ? '+' : '-'}${rec.amount.toFixed(2)}
+                      {rec.type === 'income' ? '+' : '-'}{formatMoney(rec.amount, cur)}
                     </Text>
                   </View>
 
@@ -552,7 +803,7 @@ export default function DashboardScreen() {
                       style={styles.confirmBtn}
                       onPress={() => confirmRecurringItem(rec.id)}
                     >
-                      <Ionicons name="checkmark-circle-outline" size={15} color="#052E16" />
+                      <Ionicons name="checkmark-circle-outline" size={16} color={colors.onPrimary} />
                       <Text style={styles.confirmBtnText} numberOfLines={1} adjustsFontSizeToFit>
                         Confirmar
                       </Text>
@@ -560,40 +811,20 @@ export default function DashboardScreen() {
 
                     <TouchableOpacity
                       style={styles.postponeBtn}
-                      onPress={() => postponeRecurringItem(rec.id, 3)}
+                      onPress={() => postponeRecurringItem(rec.id, 1)}
                     >
-                      <Ionicons name="time-outline" size={14} color={isDark ? '#E2E8F0' : '#475569'} />
+                      <Ionicons name="time-outline" size={15} color={colors.text} />
                       <Text style={styles.postponeBtnText} numberOfLines={1}>
-                        +3 días
+                        Posponer
                       </Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      style={styles.postponeBtn}
-                      onPress={() => postponeRecurringItem(rec.id, 7)}
+                      style={styles.moreActionBtn}
+                      onPress={() => setMoreRecurringItem(rec)}
+                      accessibilityLabel="Más opciones"
                     >
-                      <Text style={styles.postponeBtnText} numberOfLines={1}>
-                        +7 días
-                      </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[
-                        styles.postponeBtn,
-                        {
-                          backgroundColor: isDark ? '#331D1D' : '#FEE2E2',
-                          borderColor: isDark ? '#7F1D1D' : '#FCA5A5',
-                        },
-                      ]}
-                      onPress={() => skipRecurringCycle(rec.id)}
-                    >
-                      <Ionicons name="close-circle-outline" size={14} color="#EF4444" />
-                      <Text
-                        style={[styles.postponeBtnText, { color: '#EF4444' }]}
-                        numberOfLines={1}
-                      >
-                        Omitir
-                      </Text>
+                      <Ionicons name="ellipsis-horizontal" size={18} color={colors.textSecondary} />
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -602,21 +833,11 @@ export default function DashboardScreen() {
           </View>
         )}
 
-        {/* Encabezado de Movimientos (sin botón repetir Registrar) */}
+        {/* Encabezado de Movimientos */}
         <View style={styles.sectionHeaderSpread}>
-          <Text style={styles.sectionTitle}>Historial de Movimientos</Text>
+          <Text style={styles.sectionTitle}>Historial de movimientos</Text>
           <TouchableOpacity
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 5,
-              backgroundColor: isDark ? '#0C4A6E' : '#E0F2FE',
-              paddingHorizontal: 10,
-              paddingVertical: 6,
-              borderRadius: 10,
-              borderWidth: 1,
-              borderColor: isDark ? '#0284C7' : '#BAE6FD',
-            }}
+            style={styles.calHeaderBtn}
             onPress={() => {
               setSelectedCalDate(today);
               const now = new Date();
@@ -624,26 +845,24 @@ export default function DashboardScreen() {
               setShowCalendarHistoryModal(true);
             }}
           >
-            <Ionicons name="calendar-outline" size={15} color={isDark ? '#38BDF8' : '#0284C7'} />
-            <Text style={{ color: isDark ? '#38BDF8' : '#0284C7', fontSize: 12, fontWeight: '700' }}>
-              Calendario
-            </Text>
+            <Ionicons name="calendar-outline" size={15} color={colors.info} />
+            <Text style={styles.calHeaderBtnText}>Calendario</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Buscador y Filtro por Mes (#1) */}
+        {/* Buscador y Filtro por Mes */}
         <View style={styles.searchBox}>
-          <Ionicons name="search-outline" size={18} color="#64748B" />
+          <Ionicons name="search-outline" size={18} color={colors.textMuted} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Buscar comercio, categoría o cuenta (ej. Steam, Walmart)..."
-            placeholderTextColor="#64748B"
+            placeholder="Buscar comercio, categoría o cuenta..."
+            placeholderTextColor={colors.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
           {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={18} color="#94A3B8" />
+            <TouchableOpacity onPress={() => setSearchQuery('')} style={{ minWidth: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           )}
         </View>
@@ -656,15 +875,21 @@ export default function DashboardScreen() {
           <TouchableOpacity
             style={[
               styles.monthChip,
+              { flexDirection: 'row', alignItems: 'center', gap: 6 },
               onlyAntFilter && {
-                backgroundColor: '#78350F',
-                borderColor: '#F59E0B',
+                backgroundColor: colors.warning + '22',
+                borderColor: colors.warning,
               },
             ]}
             onPress={() => setOnlyAntFilter(!onlyAntFilter)}
           >
-            <Text style={[styles.monthChipText, onlyAntFilter && { color: '#FDE68A' }]}>
-              🐜 Solo Gastos Hormiga
+            <Ionicons
+              name="cafe-outline"
+              size={14}
+              color={onlyAntFilter ? colors.warning : colors.textSecondary}
+            />
+            <Text style={[styles.monthChipText, onlyAntFilter && { color: colors.warning }]}>
+              Solo gastos hormiga
             </Text>
           </TouchableOpacity>
 
@@ -710,167 +935,16 @@ export default function DashboardScreen() {
           <View style={styles.filterSummaryBar}>
             <Text style={styles.filterSummaryText}>
               {filteredTransactions.length} resultados • Total gastos filtrados:{' '}
-              <Text style={{ color: '#F87171', fontWeight: '800' }}>
+              <Text style={[{ color: colors.danger, fontFamily: FONTS.bodyBold }, MONEY_TEXT_STYLE]}>
                 {formatMoney(filteredTotalExpense, cur)}
               </Text>
             </Text>
           </View>
         )}
-
-        {filteredTransactions.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Ionicons name="sparkles-outline" size={30} color="#38BDF8" />
-            <Text style={styles.emptyStateTitle}>Sin movimientos que coincidan</Text>
-            <Text style={styles.emptyStateSub}>
-              Usa los botones de arriba para anotar un gasto, ingreso o transferencia.
-            </Text>
-          </View>
-        ) : (
-          <>
-            {filteredTransactions.slice(0, MAX_RECENT_TX).map((tx) => {
-              const cat = categories.find((c) => c.id === tx.categoryId);
-              const acc = accounts.find((a) => a.id === tx.accountId);
-              const destAcc = tx.toAccountId
-                ? accounts.find((a) => a.id === tx.toAccountId)
-                : undefined;
-
-              const isTransfer = tx.type === 'transfer';
-
-              return (
-                <TouchableOpacity
-                  key={tx.id}
-                  style={styles.txRow}
-                  activeOpacity={0.75}
-                  onPress={() => {
-                    setEditingTx(tx);
-                    setEditTxType(tx.type);
-                    setEditTxAmount(String(tx.amount));
-                    setEditTxFee(tx.fee ? String(tx.fee) : '');
-                    setEditTxDesc(tx.description);
-                    setEditTxDate(tx.date);
-                    setEditTxAccId(tx.accountId);
-                    setEditTxToAccId(tx.toAccountId || accounts[1]?.id || accounts[0]?.id || '');
-                    setEditTxCatId(tx.categoryId);
-                    setEditTxIsAnt(Boolean(tx.isAntExpense || tx.categoryId === 'cat-ant'));
-                  }}
-                >
-                  <View style={{ marginRight: 12 }}>
-                    <SmartIcon
-                      iconName={isTransfer ? 'swap-horizontal-outline' : cat?.icon}
-                      color={isTransfer ? '#38BDF8' : cat?.color}
-                      titleForAutoBrand={tx.description}
-                    />
-                  </View>
-                  <View style={styles.txInfo}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <Text style={styles.txDescription} numberOfLines={1} ellipsizeMode="tail">
-                        {tx.description}
-                      </Text>
-                      {(tx.isAntExpense || tx.categoryId === 'cat-ant') && (
-                        <View
-                          style={{
-                            backgroundColor: '#451A03',
-                            borderWidth: 1,
-                            borderColor: '#F59E0B',
-                            borderRadius: 6,
-                            paddingHorizontal: 6,
-                            paddingVertical: 1,
-                          }}
-                        >
-                          <Text style={{ color: '#FDE68A', fontSize: 10, fontWeight: '800' }}>
-                            🐜 Hormiga
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text style={styles.txMeta} numberOfLines={1} ellipsizeMode="tail">
-                      {isTransfer
-                        ? `${acc?.name || 'Origen'} → ${destAcc?.name || 'Destino'}`
-                        : `${cat?.name || 'General'} • ${acc?.institution || acc?.name}`}
-                    </Text>
-                    {tx.fee !== undefined && tx.fee > 0 && (
-                      <Text style={styles.feeBadgeText} numberOfLines={1} ellipsizeMode="tail">
-                        Incluye comisión bancaria: -{formatMoney(tx.fee, cur)}
-                      </Text>
-                    )}
-                  </View>
-                  <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
-                    <Text
-                      style={[
-                        styles.txAmount,
-                        {
-                          color:
-                            tx.type === 'income'
-                              ? '#4ADE80'
-                              : tx.type === 'transfer'
-                              ? '#38BDF8'
-                              : '#F8FAFC',
-                        },
-                      ]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                    >
-                      {tx.type === 'income' ? '+' : tx.type === 'transfer' ? '⇄ ' : '-'}
-                      {formatMoney(tx.amount, cur)}
-                    </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
-                      <Text style={styles.txDate}>{tx.date}</Text>
-                      {tx.isApplied === false && (
-                        <View
-                          style={{
-                            backgroundColor: isDark ? '#451A03' : '#FEF3C7',
-                            borderColor: isDark ? '#D97706' : '#F59E0B',
-                            borderWidth: 1,
-                            paddingHorizontal: 6,
-                            paddingVertical: 1,
-                            borderRadius: 6,
-                          }}
-                        >
-                          <Text style={{ color: isDark ? '#FCD34D' : '#B45309', fontSize: 10, fontWeight: '800' }}>
-                            ⏳ Programado
-                          </Text>
-                        </View>
-                      )}
-                      <Ionicons name="create-outline" size={13} color="#38BDF8" />
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-
-            <TouchableOpacity
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-                backgroundColor: isDark ? '#1E293B' : '#E0F2FE',
-                borderWidth: 1,
-                borderColor: isDark ? '#334155' : '#BAE6FD',
-                borderRadius: 14,
-                paddingVertical: 13,
-                marginTop: 6,
-                marginBottom: 8,
-              }}
-              activeOpacity={0.75}
-              onPress={() => {
-                setSelectedCalDate(today);
-                const now = new Date();
-                setCalMonth({ year: now.getFullYear(), month: now.getMonth() });
-                setShowCalendarHistoryModal(true);
-              }}
-            >
-              <Ionicons name="calendar" size={18} color={isDark ? '#38BDF8' : '#0284C7'} />
-              <Text style={{ color: isDark ? '#38BDF8' : '#0284C7', fontSize: 13, fontWeight: '800' }}>
-                {filteredTransactions.length > MAX_RECENT_TX
-                  ? `Ver más en Calendario (${filteredTransactions.length - MAX_RECENT_TX} más)`
-                  : `Ver historial en Calendario (${filteredTransactions.length})`}
-              </Text>
-            </TouchableOpacity>
-          </>
-        )}
         </View>
-      </ScrollView>
+        </>
+        }
+      />
 
       {/* Modal para Agregar Gasto, Ingreso o Transferencia entre Cuentas con Comisión Opcional */}
       <KeyboardSafeModal
@@ -993,7 +1067,7 @@ export default function DashboardScreen() {
                 }}
               >
                 <Text style={{ color: isDark ? '#FCD34D' : '#B45309', fontSize: 12, fontWeight: '700' }}>
-                  ⏳ Fecha futura: este monto se aplicará a tu saldo automáticamente el día {txDate}, no hoy.
+                  Fecha futura: este monto se aplicará a tu saldo automáticamente el día {txDate}, no hoy.
                 </Text>
               </View>
             )}
@@ -1044,7 +1118,9 @@ export default function DashboardScreen() {
                   >
                     <View style={{ flex: 1, paddingRight: 10 }}>
                       <Text style={{ color: '#FDE68A', fontSize: 13, fontWeight: '700' }}>
-                        🐜 Es un Gasto Hormiga
+                  <Text style={{ color: colors.warning, fontSize: 13, fontFamily: FONTS.bodyBold }}>
+                    Es un gasto hormiga
+                  </Text>
                       </Text>
                       <Text style={{ color: '#A8A29E', fontSize: 11 }}>
                         Café, snack, propina, bebida o compra impulsiva pequeña
@@ -1250,10 +1326,10 @@ export default function DashboardScreen() {
                 }}
               >
                 <View style={{ flex: 1, paddingRight: 10 }}>
-                  <Text style={{ color: '#FDE68A', fontSize: 13, fontWeight: '700' }}>
-                    🐜 Marcar como Gasto Hormiga
+                  <Text style={{ color: colors.warning, fontSize: 13, fontFamily: FONTS.bodyBold }}>
+                    Marcar como gasto hormiga
                   </Text>
-                  <Text style={{ color: '#A8A29E', fontSize: 11 }}>
+                  <Text style={{ color: colors.textMuted, fontSize: 11 }}>
                     Aparecerá en tu Radar de Gastos Hormiga del mes
                   </Text>
                 </View>
@@ -1311,26 +1387,26 @@ export default function DashboardScreen() {
         onClose={() => setShowAntModal(false)}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-          <Text style={{ fontSize: 22 }}>🐜</Text>
+          <Ionicons name="cafe-outline" size={22} color={colors.warning} />
           <Text style={[styles.modalTitle, { marginBottom: 0 }]}>
-            Registrar Gasto Hormiga
+            Registrar gasto hormiga
           </Text>
         </View>
-        <Text style={{ color: '#A8A29E', fontSize: 12, lineHeight: 18, marginBottom: 10 }}>
+        <Text style={{ color: colors.textMuted, fontSize: 12, lineHeight: 18, marginBottom: 10 }}>
           Anota en segundos esos pequeños gastos diarios (café, snacks, bebidas, propinas, compras impulsivas) que a fin de mes suman mucho:
         </Text>
 
         <Text style={styles.inputLabel}>1. ¿En qué se te fue el antojo?</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
           {[
-            '☕ Café / Starbucks',
-            '🍫 Snack / Dulce',
-            '🥤 Bebida / Refresco',
-            '🍔 Antojo / Fast Food',
-            '🛍️ Compra Impulsiva',
-            '🎮 Micro-compra / Juego',
-            '💵 Propina / Tip',
-            '🛵 Delivery / Cargo extra',
+            'Café / Starbucks',
+            'Snack / Dulce',
+            'Bebida / Refresco',
+            'Antojo / Fast Food',
+            'Compra Impulsiva',
+            'Micro-compra / Juego',
+            'Propina / Tip',
+            'Delivery / Cargo extra',
           ].map((preset) => {
             const isSelected = antPreset === preset;
             return (
@@ -1339,8 +1415,8 @@ export default function DashboardScreen() {
                 style={[
                   styles.chip,
                   isSelected && {
-                    borderColor: '#F59E0B',
-                    backgroundColor: isDark ? '#451A03' : '#FEF3C7',
+                    borderColor: colors.warning,
+                    backgroundColor: colors.warning + '22',
                   },
                 ]}
                 onPress={() => setAntPreset(preset)}
@@ -1348,7 +1424,7 @@ export default function DashboardScreen() {
                 <Text
                   style={[
                     styles.chipText,
-                    isSelected && { color: isDark ? '#FDE68A' : '#92400E', fontWeight: '700' },
+                    isSelected && { color: colors.warning, fontFamily: FONTS.bodyBold },
                   ]}
                 >
                   {preset}
@@ -1454,7 +1530,7 @@ export default function DashboardScreen() {
             }}
           >
             <Text style={[styles.saveBtnText, { color: '#451A03' }]}>
-              Guardar Hormiga 🐜
+              Guardar hormiga
             </Text>
           </TouchableOpacity>
         </View>
@@ -1491,7 +1567,7 @@ export default function DashboardScreen() {
               onPress={() => setGWalletAccId(acc.id)}
             >
               <Text style={styles.chipText}>
-                {acc.name} {acc.mask ? `(•••• ${acc.mask})` : ''}{isOtherPersonAccount(acc) ? ' 👤' : ''}
+                {acc.name} {acc.mask ? `(•••• ${acc.mask})` : ''}{isOtherPersonAccount(acc) ? ' (Ajeno)' : ''}
               </Text>
             </TouchableOpacity>
           ))}
@@ -1646,7 +1722,7 @@ export default function DashboardScreen() {
           return (
             <>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <Text style={styles.modalTitle}>📅 Historial por Día</Text>
+                <Text style={styles.modalTitle}>Historial por día</Text>
                 <TouchableOpacity onPress={() => setShowCalendarHistoryModal(false)}>
                   <Ionicons name="close" size={22} color={colors.textMuted} />
                 </TouchableOpacity>
@@ -1779,8 +1855,8 @@ export default function DashboardScreen() {
                   </Text>
                 ) : (
                   dayTxs.map((tx) => {
-                    const cat = categories.find((c) => c.id === tx.categoryId);
-                    const acc = accounts.find((a) => a.id === tx.accountId);
+                    const cat = categoryMap.get(tx.categoryId);
+                    const acc = accountMap.get(tx.accountId);
                     return (
                       <TouchableOpacity
                         key={tx.id}
@@ -1812,7 +1888,7 @@ export default function DashboardScreen() {
                           </Text>
                           <Text style={{ color: colors.textMuted, fontSize: 11 }} numberOfLines={1}>
                             {cat?.name || 'Movimiento'} • {acc?.name || 'Cuenta'}
-                            {tx.isApplied === false ? ' • ⏳ Programado' : ''}
+                            {tx.isApplied === false ? ' • Programado' : ''}
                           </Text>
                         </View>
                         <Text
@@ -1841,7 +1917,7 @@ export default function DashboardScreen() {
         onClose={() => setShowCurrencyModal(false)}
       >
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <Text style={styles.modalTitle}>💱 Cambiar Moneda ({cur})</Text>
+          <Text style={styles.modalTitle}>Cambiar moneda ({cur})</Text>
           <TouchableOpacity onPress={() => setShowCurrencyModal(false)}>
             <Ionicons name="close" size={22} color={colors.textMuted} />
           </TouchableOpacity>
@@ -1921,6 +1997,63 @@ export default function DashboardScreen() {
         </TouchableOpacity>
       </KeyboardSafeModal>
 
+      {/* Modal "Más" para ítems Por Confirmar (+3 días, +7 días, Omitir) */}
+      <KeyboardSafeModal
+        visible={moreRecurringItem !== null}
+        animationType="fade"
+        onClose={() => setMoreRecurringItem(null)}
+      >
+        {moreRecurringItem && (
+          <>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>{moreRecurringItem.title}</Text>
+              <TouchableOpacity
+                onPress={() => setMoreRecurringItem(null)}
+                style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Ionicons name="close" size={22} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+            <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 14 }}>
+              Elige qué hacer con este movimiento programado:
+            </Text>
+
+            <TouchableOpacity
+              style={styles.moreOptionRow}
+              onPress={() => {
+                postponeRecurringItem(moreRecurringItem.id, 3);
+                setMoreRecurringItem(null);
+              }}
+            >
+              <Ionicons name="time-outline" size={20} color={colors.text} />
+              <Text style={styles.moreOptionText}>Posponer +3 días</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.moreOptionRow}
+              onPress={() => {
+                postponeRecurringItem(moreRecurringItem.id, 7);
+                setMoreRecurringItem(null);
+              }}
+            >
+              <Ionicons name="calendar-outline" size={20} color={colors.info} />
+              <Text style={styles.moreOptionText}>Posponer +7 días</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.moreOptionRow, { borderColor: colors.danger + '55', backgroundColor: colors.danger + '14' }]}
+              onPress={() => {
+                skipRecurringCycle(moreRecurringItem.id);
+                setMoreRecurringItem(null);
+              }}
+            >
+              <Ionicons name="close-circle-outline" size={20} color={colors.danger} />
+              <Text style={[styles.moreOptionText, { color: colors.danger }]}>Omitir este ciclo</Text>
+            </TouchableOpacity>
+          </>
+        )}
+      </KeyboardSafeModal>
+
       {/* Vista de Onboarding y Animación Inicial */}
       <OnboardingView
         visible={!hasCompletedOnboarding || showOnboardingModal}
@@ -1937,91 +2070,78 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     scrollContent: { paddingBottom: 40 },
-    topHeroWrapper: {
-      backgroundColor: isDark ? '#062B20' : '#083E31',
-      borderBottomLeftRadius: 28,
-      borderBottomRightRadius: 28,
-      paddingHorizontal: 18,
-      paddingBottom: 20,
-      marginBottom: 16,
-      borderWidth: 1,
-      borderColor: isDark ? '#144637' : '#0E4E3E',
+    topHeaderArea: {
+      paddingHorizontal: 20,
+      marginBottom: 24,
     },
     avatarImg: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
+      width: 44,
+      height: 44,
+      borderRadius: 22,
     },
     topProfileBar: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: 16,
+      marginBottom: 18,
     },
     profileInfoRow: {
       flexDirection: 'row',
       alignItems: 'center',
+      minHeight: 44,
     },
     avatarCircle: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
-      backgroundColor: '#A7F3D0',
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.surfaceAlt,
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: 2,
-      borderColor: '#34D399',
+      borderWidth: 1.5,
+      borderColor: colors.primary,
       overflow: 'hidden',
     },
+    avatarInitial: {
+      color: colors.primary,
+      fontFamily: FONTS.bodyBold,
+      fontSize: 16,
+    },
     greetingText: {
-      color: '#A7F3D0',
-      fontSize: 11,
-      fontWeight: '600',
+      color: colors.textSecondary,
+      fontFamily: FONTS.body,
+      fontSize: 12,
     },
     profileNameText: {
-      color: '#F0FDF4',
+      color: colors.text,
+      fontFamily: FONTS.bodyBold,
       fontSize: 17,
-      fontWeight: '800',
-    },
-    premiumBadge: {
-      backgroundColor: '#0C3D2F',
-      paddingHorizontal: 8,
-      paddingVertical: 2,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: '#145A45',
-    },
-    premiumBadgeText: {
-      color: '#A7F3D0',
-      fontSize: 10,
-      fontWeight: '700',
     },
     bellBtn: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: '#0C3D2F',
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: '#145A45',
+      borderColor: colors.border,
       alignItems: 'center',
       justifyContent: 'center',
     },
     bellDot: {
       position: 'absolute',
-      top: 9,
-      right: 9,
-      width: 7,
-      height: 7,
-      borderRadius: 3.5,
-      backgroundColor: '#34D399',
+      top: 10,
+      right: 10,
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: colors.primary,
     },
     heroCard: {
-      backgroundColor: colors.headerBg,
-      borderRadius: 24,
-      padding: 18,
+      backgroundColor: colors.surface,
+      borderRadius: 28,
+      padding: 20,
       borderWidth: 1,
-      borderColor: isDark ? '#144637' : '#0E4E3E',
-      marginBottom: 18,
+      borderColor: colors.border,
+      marginBottom: 20,
     },
     heroHeaderRow: {
       flexDirection: 'row',
@@ -2029,239 +2149,204 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       alignItems: 'center',
     },
     heroLabel: {
-      color: '#A7F3D0',
-      fontSize: 12,
-      fontWeight: '700',
-      letterSpacing: 0.5,
+      color: colors.textSecondary,
+      fontFamily: FONTS.bodySemi,
+      fontSize: 13,
+      letterSpacing: 0.3,
     },
     currencyBadge: {
-      backgroundColor: isDark ? '#052A20' : '#053127',
-      paddingHorizontal: 9,
-      paddingVertical: 3,
-      borderRadius: 999,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: colors.surfaceAlt,
+      paddingHorizontal: 12,
+      minHeight: 36,
+      borderRadius: 14,
       borderWidth: 1,
-      borderColor: '#0E4E3E',
+      borderColor: colors.border,
     },
     currencyBadgeText: {
-      color: '#D1FAE5',
-      fontSize: 11,
-      fontWeight: '700',
+      color: colors.primary,
+      fontFamily: FONTS.bodyBold,
+      fontSize: 12,
     },
     heroBalance: {
-      color: '#FFFFFF',
-      fontSize: 34,
-      fontWeight: '900',
-      marginVertical: 8,
-    },
-    heroActionRow: {
-      flexDirection: 'row',
-      gap: 8,
-      marginTop: 4,
-      marginBottom: 14,
-    },
-    heroAddBtn: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 3,
-      paddingVertical: 9,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: '#A7F3D055',
-      backgroundColor: '#04221A88',
-    },
-    heroAddBtnText: {
-      color: '#F0FDF4',
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    heroTransferBtn: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 3,
-      paddingVertical: 9,
-      borderRadius: 999,
-      backgroundColor: '#A7F3D0',
-    },
-    heroTransferBtnText: {
-      color: '#064E3B',
-      fontSize: 12,
-      fontWeight: '800',
-    },
-    heroMoreBtn: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 3,
-      paddingVertical: 9,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: '#A7F3D055',
-      backgroundColor: '#04221A88',
-    },
-    heroMoreBtnText: {
-      color: '#F0FDF4',
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    subBalancesRow: {
-      flexDirection: 'row',
-      backgroundColor: isDark ? '#04221A' : '#053127',
-      borderRadius: 14,
-      padding: 10,
-      borderWidth: 1,
-      borderColor: isDark ? '#0C4436' : '#0E4E3E',
-    },
-    subBalanceBox: { flex: 1, minWidth: 0 },
-    subBalanceDivider: { width: 1, backgroundColor: '#0E4E3E', marginHorizontal: 8 },
-    subBalanceLabel: { color: '#A7F3D0', fontSize: 10, marginBottom: 2, fontWeight: '600' },
-    subBalanceValue: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
-    separatedBoxInHero: {
-      marginTop: 10,
-      paddingTop: 8,
-      borderTopWidth: 1,
-      borderTopColor: '#0E4E3E',
-    },
-    separatedTitleText: {
-      color: '#A7F3D0',
-      fontSize: 11,
-      fontWeight: '700',
-    },
-    separatedBadgeText: {
-      color: '#6EE7B7',
-      fontSize: 11,
-      fontWeight: '700',
-    },
-    separatedSumText: {
-      color: '#FFFFFF',
-      fontSize: 11,
-      fontWeight: '800',
-    },
-    separatedPill: {
-      backgroundColor: '#04221A',
-      borderWidth: 1,
-      borderColor: '#0E4E3E',
-      borderRadius: 6,
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-    },
-    separatedPillText: {
-      color: '#A7F3D0',
-      fontSize: 10,
-      fontWeight: '700',
-    },
-    quickAccessSection: {
-      marginBottom: 18,
-    },
-    quickAccessTitle: {
       color: colors.text,
-      fontSize: 15,
-      fontWeight: '800',
-      marginBottom: 10,
-    },
-    gridContainer: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 8,
-      justifyContent: 'space-between',
-    },
-    gridTile: {
-      width: '23%',
-      aspectRatio: 0.95,
-      borderRadius: 16,
-      backgroundColor: colors.tileBg,
-      borderWidth: 1,
-      borderColor: colors.tileBorder,
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: 4,
-    },
-    gridTileIconBox: {
-      width: 34,
-      height: 34,
-      borderRadius: 10,
-      backgroundColor: isDark ? '#0C382C' : '#DCFCE7',
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: 4,
-    },
-    gridTileLabel: {
-      color: colors.text,
-      fontSize: 10,
-      fontWeight: '700',
-      textAlign: 'center',
-    },
-    promoCard: {
-      backgroundColor: isDark ? '#0C382C' : '#083E31',
-      borderRadius: 20,
-      padding: 16,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 18,
-      borderWidth: 1,
-      borderColor: isDark ? '#144637' : '#0C4E3D',
-    },
-    promoCardBadge: {
-      color: '#34D399',
-      fontSize: 9,
-      fontWeight: '800',
-      letterSpacing: 0.8,
-    },
-    promoCardTitle: {
-      color: '#FFFFFF',
-      fontSize: 15,
-      fontWeight: '800',
-      marginTop: 2,
-    },
-    promoCardSub: {
-      color: '#D1FAE5',
-      fontSize: 11,
-      marginTop: 2,
-      lineHeight: 15,
-    },
-    promoExploreBtn: {
-      backgroundColor: '#A7F3D0',
-      paddingHorizontal: 12,
-      paddingVertical: 5,
-      borderRadius: 999,
-      alignSelf: 'flex-start',
+      fontSize: 36,
+      ...MONEY_TEXT_STYLE,
       marginTop: 8,
+      marginBottom: 16,
     },
-    promoExploreBtnText: {
-      color: '#064E3B',
-      fontSize: 11,
-      fontWeight: '800',
+    quickCircleRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      gap: 8,
     },
-    promoGraphicCircle: {
+    quickCircleItem: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 8,
+    },
+    quickCircleBtn: {
       width: 52,
       height: 52,
       borderRadius: 26,
-      backgroundColor: '#04221A',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: '#0C4E3D',
     },
-    goalsSection: {
-      marginBottom: 18,
+    quickCircleLabel: {
+      color: colors.text,
+      fontFamily: FONTS.bodySemi,
+      fontSize: 12,
+      textAlign: 'center',
     },
-    viewAllText: {
-      color: isDark ? '#34D399' : '#059669',
-      fontSize: 11,
-      fontWeight: '700',
-    },
-    goalCard: {
-      backgroundColor: colors.card,
+    subBalancesRow: {
+      flexDirection: 'row',
+      backgroundColor: colors.surfaceAlt,
       borderRadius: 14,
       padding: 12,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
-      marginTop: 6,
+      borderColor: colors.border,
+    },
+    subBalanceBox: { flex: 1, minWidth: 0 },
+    subBalanceDivider: { width: 1, backgroundColor: colors.border, marginHorizontal: 8 },
+    subBalanceLabel: {
+      color: colors.textSecondary,
+      fontFamily: FONTS.bodySemi,
+      fontSize: 11,
+      marginBottom: 3,
+    },
+    subBalanceValue: {
+      color: colors.text,
+      fontSize: 13,
+      ...MONEY_TEXT_STYLE,
+    },
+    separatedBoxInHero: {
+      marginTop: 12,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    separatedTitleText: {
+      color: colors.textSecondary,
+      fontFamily: FONTS.bodySemi,
+      fontSize: 12,
+    },
+    separatedBadgeText: {
+      color: colors.primary,
+      fontFamily: FONTS.bodySemi,
+      fontSize: 11,
+    },
+    separatedSumText: {
+      color: colors.text,
+      fontSize: 12,
+      ...MONEY_TEXT_STYLE,
+    },
+    separatedPill: {
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    separatedPillText: {
+      color: colors.textSecondary,
+      fontFamily: FONTS.bodySemi,
+      fontSize: 11,
+    },
+    runwayCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 18,
+      marginBottom: 24,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    runwayHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+    },
+    runwayIconBox: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    runwayTitle: {
+      color: colors.text,
+      fontFamily: FONTS.bodyBold,
+      fontSize: 15,
+    },
+    runwaySub: {
+      color: colors.textSecondary,
+      fontFamily: FONTS.body,
+      fontSize: 12,
+      marginTop: 2,
+    },
+    runwayDaysValue: {
+      fontSize: 18,
+      ...MONEY_TEXT_STYLE,
+    },
+    runwayDaysHint: {
+      color: colors.textMuted,
+      fontFamily: FONTS.body,
+      fontSize: 11,
+      marginTop: 2,
+    },
+    runwayProgressBg: {
+      height: 8,
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 999,
+      marginTop: 14,
+      overflow: 'hidden',
+    },
+    runwayProgressFill: {
+      height: '100%',
+      borderRadius: 999,
+    },
+    runwayFooterRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginTop: 12,
+      gap: 8,
+    },
+    runwayFooterText: {
+      flex: 1,
+      color: colors.textSecondary,
+      fontFamily: FONTS.body,
+      fontSize: 12,
+    },
+    runwayLinkText: {
+      color: colors.primary,
+      fontFamily: FONTS.bodyBold,
+      fontSize: 12,
+    },
+    goalsSection: {
+      marginBottom: 24,
+    },
+    viewAllText: {
+      color: colors.primary,
+      fontFamily: FONTS.bodyBold,
+      fontSize: 12,
+    },
+    goalCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginTop: 8,
     },
     goalTopRow: {
       flexDirection: 'row',
@@ -2269,288 +2354,351 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       justifyContent: 'space-between',
     },
     goalIconCircle: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      backgroundColor: '#DCFCE7',
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
       alignItems: 'center',
       justifyContent: 'center',
     },
     goalTitle: {
       color: colors.text,
-      fontSize: 13,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
+      fontSize: 14,
     },
     goalSub: {
       color: colors.textMuted,
-      fontSize: 11,
-      marginTop: 1,
+      fontSize: 12,
+      marginTop: 2,
     },
     goalPctText: {
-      color: isDark ? '#34D399' : '#059669',
-      fontSize: 13,
-      fontWeight: '800',
+      color: colors.primary,
+      fontSize: 14,
     },
     goalProgressBarBg: {
-      height: 5,
-      backgroundColor: isDark ? '#062B20' : '#E2E8F0',
+      height: 6,
+      backgroundColor: colors.surfaceAlt,
       borderRadius: 999,
-      marginTop: 8,
+      marginTop: 10,
       overflow: 'hidden',
     },
     goalProgressBarFill: {
       height: '100%',
-      backgroundColor: '#34D399',
+      backgroundColor: colors.primary,
       borderRadius: 999,
     },
-    badgeIncluded: {
-      backgroundColor: '#059669',
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: 999,
-    },
-    badgeIncludedText: { color: '#E0F2FE', fontSize: 11, fontWeight: '600' },
-    quickActionRow: {
-      flexDirection: 'row',
-      gap: 8,
-      marginTop: 14,
-    },
-    transferQuickBtn: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 6,
-      paddingVertical: 10,
-      paddingHorizontal: 8,
-      borderRadius: 12,
-      backgroundColor: isDark ? '#0C382C' : '#E0F2FE',
-      borderWidth: 1,
-      borderColor: '#059669',
-      minWidth: 0,
-    },
-    transferQuickText: { color: isDark ? '#E0F2FE' : '#0369A1', fontSize: 12, fontWeight: '700' },
     pendingSection: {
-      backgroundColor: isDark ? '#1E1B4B' : '#EEF2FF',
-      borderRadius: 16,
-      padding: 14,
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 20,
+      padding: 16,
       borderWidth: 1,
-      borderColor: isDark ? '#4338CA' : '#C7D2FE',
-      marginBottom: 20,
+      borderColor: colors.warning + '55',
+      marginBottom: 24,
     },
     sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-    pendingTitle: { color: isDark ? '#FEF08A' : '#4338CA', fontSize: 13, fontWeight: '700' },
+    pendingTitle: { color: colors.warning, fontFamily: FONTS.bodyBold, fontSize: 13, flex: 1 },
     pendingCard: {
-      backgroundColor: colors.card,
-      borderRadius: 12,
-      padding: 12,
-      marginTop: 8,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 14,
+      marginTop: 10,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
     pendingTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    pendingItemTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
-    pendingItemSub: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-    pendingAmount: { fontSize: 16, fontWeight: '800' },
+    pendingItemTitle: { color: colors.text, fontFamily: FONTS.bodyBold, fontSize: 15 },
+    pendingItemSub: { color: colors.textMuted, fontFamily: FONTS.body, fontSize: 12, marginTop: 2 },
+    pendingAmount: { fontSize: 16 },
     pendingActionsRow: {
       flexDirection: 'row',
       gap: 8,
       marginTop: 12,
     },
     confirmBtn: {
-      flex: 1,
+      flex: 1.3,
       minWidth: 0,
+      minHeight: 44,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 4,
-      backgroundColor: '#4ADE80',
-      paddingHorizontal: 6,
-      paddingVertical: 8,
-      borderRadius: 8,
+      gap: 6,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 12,
+      borderRadius: 14,
     },
-    confirmBtnText: { color: '#052E16', fontWeight: '700', fontSize: 11 },
+    confirmBtnText: { color: colors.onPrimary, fontFamily: FONTS.bodyBold, fontSize: 13 },
     postponeBtn: {
+      flex: 1,
+      minHeight: 44,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 3,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
-      paddingHorizontal: 8,
-      paddingVertical: 8,
-      borderRadius: 8,
+      gap: 5,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 10,
+      borderRadius: 14,
     },
-    postponeBtnText: { color: isDark ? '#E2E8F0' : '#475569', fontSize: 11, fontWeight: '600' },
+    postponeBtnText: { color: colors.text, fontSize: 13, fontFamily: FONTS.bodySemi },
+    moreActionBtn: {
+      width: 44,
+      minHeight: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+    },
+    moreOptionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      minHeight: 48,
+      paddingHorizontal: 14,
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: 10,
+    },
+    moreOptionText: {
+      color: colors.text,
+      fontFamily: FONTS.bodySemi,
+      fontSize: 14,
+    },
     sectionHeaderSpread: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: 10,
+      marginBottom: 12,
     },
-    sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
-    addBtnSmall: {
+    sectionTitle: { color: colors.text, fontFamily: FONTS.bodyBold, fontSize: 17 },
+    calHeaderBtn: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: '#A7F3D0',
+      gap: 6,
+      backgroundColor: colors.surfaceAlt,
       paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 999,
-      gap: 4,
+      minHeight: 44,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
-    addBtnSmallText: { color: '#064E3B', fontWeight: '800', fontSize: 13 },
+    calHeaderBtnText: {
+      color: colors.info,
+      fontFamily: FONTS.bodyBold,
+      fontSize: 12,
+    },
     searchBox: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.card,
-      borderRadius: 12,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      paddingHorizontal: 14,
+      minHeight: 44,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
-      marginBottom: 10,
+      borderColor: colors.border,
+      marginBottom: 12,
       gap: 8,
     },
     searchInput: {
       flex: 1,
       color: colors.text,
-      fontSize: 13,
-      paddingVertical: 2,
+      fontFamily: FONTS.body,
+      fontSize: 14,
+      paddingVertical: 8,
     },
     monthFilterScroll: {
-      marginBottom: 12,
+      marginBottom: 14,
     },
     monthChip: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 999,
-      backgroundColor: colors.card,
+      paddingHorizontal: 14,
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
       marginRight: 8,
     },
     monthChipActive: {
-      backgroundColor: isDark ? '#0C382C' : '#059669',
-      borderColor: '#34D399',
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
     },
     monthChipText: {
       color: colors.text,
+      fontFamily: FONTS.bodySemi,
       fontSize: 12,
-      fontWeight: '600',
     },
     monthChipTextActive: {
-      color: '#FFFFFF',
-      fontWeight: '800',
+      color: colors.onPrimary,
+      fontFamily: FONTS.bodyBold,
     },
     filterSummaryBar: {
-      backgroundColor: colors.card,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: 10,
-      marginBottom: 10,
+      backgroundColor: colors.surfaceAlt,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      borderRadius: 14,
+      marginBottom: 12,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
-    filterSummaryText: { color: colors.textSecondary, fontSize: 12 },
+    filterSummaryText: { color: colors.textSecondary, fontFamily: FONTS.body, fontSize: 12 },
     emptyState: {
-      backgroundColor: colors.card,
-      borderRadius: 16,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
       padding: 24,
       alignItems: 'center',
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
-    emptyStateTitle: { color: colors.text, fontSize: 16, fontWeight: '700', marginTop: 8 },
+    emptyStateTitle: { color: colors.text, fontFamily: FONTS.bodyBold, fontSize: 16, marginTop: 8 },
     emptyStateSub: {
       color: colors.textMuted,
+      fontFamily: FONTS.body,
       fontSize: 13,
       textAlign: 'center',
       marginTop: 6,
       lineHeight: 19,
     },
+    dayGroupBlock: {
+      marginBottom: 16,
+    },
+    dayGroupHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: 4,
+      marginBottom: 8,
+    },
+    dayGroupDate: {
+      color: colors.textSecondary,
+      fontFamily: FONTS.bodySemi,
+      fontSize: 12,
+      textTransform: 'capitalize',
+    },
+    dayGroupTotal: {
+      fontSize: 13,
+    },
     txRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.card,
+      backgroundColor: colors.surface,
       padding: 14,
-      borderRadius: 14,
-      marginBottom: 10,
+      minHeight: 64,
+      borderRadius: 20,
+      marginBottom: 8,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
     txInfo: { flex: 1, marginRight: 8, minWidth: 0 },
-    txDescription: { color: colors.text, fontSize: 15, fontWeight: '600' },
-    txMeta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+    txDescription: { color: colors.text, fontFamily: FONTS.bodySemi, fontSize: 15 },
+    txMeta: { color: colors.textMuted, fontFamily: FONTS.body, fontSize: 12, marginTop: 2 },
     feeBadgeText: {
-      color: '#D97706',
+      color: colors.warning,
+      fontFamily: FONTS.bodySemi,
       fontSize: 11,
-      fontWeight: '600',
       marginTop: 3,
     },
-    txAmount: { fontSize: 15, fontWeight: '700' },
-    txDate: { color: colors.textMuted, fontSize: 11 },
+    txAmount: { fontSize: 15 },
+    txDate: { color: colors.textMuted, fontFamily: FONTS.body, fontSize: 11 },
+    calendarMoreBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+      minHeight: 44,
+      paddingVertical: 12,
+      marginTop: 4,
+      marginBottom: 8,
+    },
+    calendarMoreBtnText: {
+      color: colors.info,
+      fontFamily: FONTS.bodyBold,
+      fontSize: 13,
+    },
     modalOverlay: {
       flex: 1,
-      backgroundColor: isDark ? 'rgba(2, 6, 23, 0.85)' : 'rgba(15, 23, 42, 0.6)',
+      backgroundColor: isDark ? 'rgba(7, 19, 15, 0.85)' : 'rgba(11, 31, 24, 0.5)',
       justifyContent: 'flex-end',
     },
     modalCard: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.surface,
       borderTopLeftRadius: 24,
       borderTopRightRadius: 24,
       padding: 20,
       borderTopWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
-    modalTitle: { color: colors.text, fontSize: 19, fontWeight: '800', marginBottom: 14 },
+    modalTitle: { color: colors.text, fontFamily: FONTS.bodyBold, fontSize: 19, marginBottom: 14 },
     segmentRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
     segmentBtn: {
       flex: 1,
-      paddingVertical: 10,
-      borderRadius: 10,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
       alignItems: 'center',
     },
-    segmentExpenseActive: { backgroundColor: '#EF4444' },
-    segmentIncomeActive: { backgroundColor: '#22C55E' },
-    segmentTransferActive: { backgroundColor: '#0284C7' },
+    segmentExpenseActive: { backgroundColor: colors.danger, borderColor: colors.danger },
+    segmentIncomeActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    segmentTransferActive: { backgroundColor: colors.info, borderColor: colors.info },
     segmentText: { fontSize: 13 },
-    segmentTextActive: { color: '#FFFFFF', fontWeight: '800' },
-    segmentTextInactive: { color: isDark ? '#94A3B8' : '#475569', fontWeight: '700' },
-    inputLabel: { color: colors.textMuted, fontSize: 12, fontWeight: '600', marginTop: 10, marginBottom: 6 },
+    segmentTextActive: { color: colors.onPrimary, fontFamily: FONTS.bodyBold },
+    segmentTextInactive: { color: colors.textSecondary, fontFamily: FONTS.bodySemi },
+    inputLabel: { color: colors.textMuted, fontFamily: FONTS.bodySemi, fontSize: 12, marginTop: 10, marginBottom: 6 },
     input: {
-      backgroundColor: colors.inputBg,
+      backgroundColor: colors.surfaceAlt,
       color: colors.text,
-      borderRadius: 10,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
       paddingHorizontal: 14,
-      paddingVertical: 10,
+      minHeight: 44,
+      fontFamily: FONTS.body,
       fontSize: 15,
     },
     chipScroll: { flexDirection: 'row', marginVertical: 4 },
     chip: {
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: 999,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      paddingHorizontal: 14,
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : '#CBD5E1',
+      borderColor: colors.border,
       marginRight: 8,
     },
-    chipText: { color: colors.text, fontSize: 13, fontWeight: '600' },
+    chipText: { color: colors.text, fontFamily: FONTS.bodySemi, fontSize: 13 },
     modalActions: { flexDirection: 'row', gap: 10, marginTop: 20 },
     cancelBtn: {
       flex: 1,
-      paddingVertical: 12,
-      borderRadius: 12,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
       alignItems: 'center',
     },
-    cancelBtnText: { color: isDark ? '#94A3B8' : '#475569', fontWeight: '700' },
+    cancelBtnText: { color: colors.textSecondary, fontFamily: FONTS.bodyBold },
     saveBtn: {
       flex: 1,
-      paddingVertical: 12,
-      borderRadius: 12,
-      backgroundColor: colors.accentLime || '#A7F3D0',
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.primary,
       alignItems: 'center',
     },
-    saveBtnText: { color: colors.accentLimeText || '#064E3B', fontWeight: '800' },
+    saveBtnText: { color: colors.onPrimary, fontFamily: FONTS.bodyBold },
   });

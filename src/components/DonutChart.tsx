@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Svg, { G, Circle } from 'react-native-svg';
 import { CategoryBreakdown } from '../types/finance';
-import { useTheme } from '../context/ThemeContext';
+import { useTheme, FONTS, MONEY_TEXT_STYLE } from '../context/ThemeContext';
 import { formatMoney } from '../constants/currencies';
 
 interface DonutChartProps {
@@ -39,7 +39,7 @@ export const DonutChart: React.FC<DonutChartProps> = ({
                 cx={half}
                 cy={half}
                 r={radius}
-                stroke={isDark ? '#1E293B' : '#E2E8F0'}
+                stroke={colors.surfaceAlt}
                 strokeWidth={strokeWidth}
                 fill="transparent"
               />
@@ -91,16 +91,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   centerSubtitle: {
-    color: '#94A3B8',
+    fontFamily: FONTS.bodySemi,
     fontSize: 12,
-    fontWeight: '600',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   centerAmount: {
-    color: '#F8FAFC',
+    ...MONEY_TEXT_STYLE,
     fontSize: 22,
-    fontWeight: '800',
     marginTop: 4,
   },
 });

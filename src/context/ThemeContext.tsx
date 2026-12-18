@@ -1,69 +1,101 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { TextStyle } from 'react-native';
 import { getDb } from '../db/database';
 
 export type AppTheme = 'dark' | 'light';
 
+export const FONTS = {
+  body: 'Inter_400Regular',
+  bodySemi: 'Inter_600SemiBold',
+  bodyBold: 'Inter_700Bold',
+  mono: 'SpaceGrotesk_600SemiBold',
+  monoBold: 'SpaceGrotesk_700Bold',
+} as const;
+
+export const MONEY_TEXT_STYLE: TextStyle = {
+  fontFamily: FONTS.monoBold,
+  fontVariant: ['tabular-nums'],
+};
+
 export interface ThemeColors {
   background: string;
-  card: string;
-  cardBorder: string;
-  headerBg: string;
+  surface: string;
+  surfaceAlt: string;
+  border: string;
   text: string;
   textSecondary: string;
   textMuted: string;
+  primary: string;
+  onPrimary: string;
+  danger: string;
+  warning: string;
+  info: string;
+  // Aliases compatibles con tokens existentes
+  card: string;
+  cardBorder: string;
+  headerBg: string;
   inputBg: string;
   chipBg: string;
-  primary: string;
   primaryLight: string;
   accentLime: string;
   accentLimeText: string;
   tileBg: string;
   tileBorder: string;
   success: string;
-  danger: string;
-  warning: string;
 }
 
 export const DARK_THEME: ThemeColors = {
-  background: '#041B15',
-  card: '#0C2B22',
-  cardBorder: '#144637',
-  headerBg: '#062B20',
-  text: '#F0FDF4',
-  textSecondary: '#A7F3D0',
-  textMuted: '#6EE7B7',
-  inputBg: '#07241C',
-  chipBg: '#0E362B',
-  primary: '#10B981',
-  primaryLight: '#064E3B',
-  accentLime: '#A7F3D0',
-  accentLimeText: '#064E3B',
-  tileBg: '#092F24',
-  tileBorder: '#144637',
-  success: '#34D399',
-  danger: '#F87171',
-  warning: '#FBBF24',
+  background: '#07130F',
+  surface: '#0E1F19',
+  surfaceAlt: '#142A22',
+  border: '#1F3A30',
+  text: '#ECF5F0',
+  textSecondary: '#9FB8AD',
+  textMuted: '#7E998D',
+  primary: '#4ADE9B',
+  onPrimary: '#04140D',
+  danger: '#FF8A7A',
+  warning: '#F5C35B',
+  info: '#8AB4FF',
+  // Aliases
+  card: '#0E1F19',
+  cardBorder: '#1F3A30',
+  headerBg: '#0E1F19',
+  inputBg: '#142A22',
+  chipBg: '#142A22',
+  primaryLight: '#142A22',
+  accentLime: '#4ADE9B',
+  accentLimeText: '#04140D',
+  tileBg: '#142A22',
+  tileBorder: '#1F3A30',
+  success: '#4ADE9B',
 };
 
 export const LIGHT_THEME: ThemeColors = {
   background: '#F4F7F5',
+  surface: '#FFFFFF',
+  surfaceAlt: '#EEF4F0',
+  border: '#DCE7E1',
+  text: '#0B1F18',
+  textSecondary: '#4B6359',
+  textMuted: '#5E7469',
+  primary: '#0C7A4E',
+  onPrimary: '#FFFFFF',
+  danger: '#C93C3C',
+  warning: '#95600F',
+  info: '#2F6FDB',
+  // Aliases
   card: '#FFFFFF',
-  cardBorder: '#E1ECE6',
-  headerBg: '#083E31',
-  text: '#062E23',
-  textSecondary: '#165A46',
-  textMuted: '#64748B',
-  inputBg: '#F0FDF4',
-  chipBg: '#F0FDF4',
-  primary: '#064E3B',
-  primaryLight: '#ECFDF5',
-  accentLime: '#A7F3D0',
-  accentLimeText: '#064E3B',
-  tileBg: '#F0FDF4',
-  tileBorder: '#D1FAE5',
-  success: '#059669',
-  danger: '#DC2626',
-  warning: '#D97706',
+  cardBorder: '#DCE7E1',
+  headerBg: '#FFFFFF',
+  inputBg: '#EEF4F0',
+  chipBg: '#EEF4F0',
+  primaryLight: '#EEF4F0',
+  accentLime: '#0C7A4E',
+  accentLimeText: '#FFFFFF',
+  tileBg: '#EEF4F0',
+  tileBorder: '#DCE7E1',
+  success: '#0C7A4E',
 };
 
 interface ThemeContextType {
@@ -128,11 +160,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 };
 
-export function useTheme(): ThemeContextType {
+export const useTheme = (): ThemeContextType => {
   const ctx = useContext(ThemeContext);
   if (!ctx) {
     throw new Error('useTheme debe usarse dentro de un ThemeProvider');
   }
   return ctx;
-}
-
+};

@@ -15,7 +15,7 @@ import { DonutChart } from '../../src/components/DonutChart';
 import { GENERAL_ICONS, SmartIcon } from '../../src/components/BrandIcon';
 import { KeyboardSafeModal } from '../../src/components/KeyboardSafeModal';
 import { CategorySelectorField } from '../../src/components/PickerModal';
-import { useTheme, ThemeColors } from '../../src/context/ThemeContext';
+import { useTheme, ThemeColors, FONTS, MONEY_TEXT_STYLE } from '../../src/context/ThemeContext';
 import { CategoryBreakdown } from '../../src/types/finance';
 import { formatMoney } from '../../src/constants/currencies';
 
@@ -25,6 +25,8 @@ export default function AnalyticsAndBudgetsScreen() {
   const {
     accounts,
     categories,
+    accountMap,
+    categoryMap,
     transactions,
     recurringItems,
     includedTotalBalance,
@@ -167,7 +169,7 @@ export default function AnalyticsAndBudgetsScreen() {
       .reduce((sum, t) => sum + t.amount + (t.fee || 0), 0);
   }, [filteredTx]);
 
-  // CÁLCULOS DE RUNWAY / SUPERVIVENCIA FINANCIERA CON TU SUELDO 🧭
+  // CÁLCULOS DE RUNWAY / SUPERVIVENCIA FINANCIERA CON TU SUELDO
   const nextPaycheckItem = useMemo(() => {
     return recurringItems
       .filter((r) => r.type === 'income' && r.active)
@@ -261,7 +263,7 @@ export default function AnalyticsAndBudgetsScreen() {
   const [addingSpendBudgetId, setAddingSpendBudgetId] = useState<string | null>(null);
   const [manualSpendInput, setManualSpendInput] = useState('');
 
-  // Radar de Gastos Hormiga del mes actual 🐜
+  // Radar de Gastos Hormiga del mes actual
   const currentMonthPrefix = new Date().toISOString().slice(0, 7);
   const antTransactionsThisMonth = transactions.filter(
     (t) =>
@@ -321,7 +323,7 @@ export default function AnalyticsAndBudgetsScreen() {
           <Ionicons
             name="speedometer-outline"
             size={16}
-            color={viewMode === 'budgets' ? '#0F172A' : '#94A3B8'}
+            color={viewMode === 'budgets' ? colors.onPrimary : colors.textSecondary}
           />
           <Text
             style={[
@@ -344,7 +346,7 @@ export default function AnalyticsAndBudgetsScreen() {
           <Ionicons
             name="pie-chart-outline"
             size={16}
-            color={viewMode === 'chart' ? '#0F172A' : '#94A3B8'}
+            color={viewMode === 'chart' ? colors.onPrimary : colors.textSecondary}
           />
           <Text
             style={[
@@ -362,36 +364,47 @@ export default function AnalyticsAndBudgetsScreen() {
         {viewMode === 'budgets' ? (
           <>
             <View style={styles.infoBanner}>
-              <Ionicons name="shield-checkmark-outline" size={20} color="#38BDF8" />
+              <Ionicons name="shield-checkmark-outline" size={20} color={colors.info} />
               <Text style={styles.infoBannerText}>
                 Aquí agregas todos los presupuestos mensuales que quieras (ej. Comida $200, Salidas $100) separados de tus categorías. Si te pasas del monto no pasa nada ni se bloquea nada, solo te avisa para tu control.
               </Text>
             </View>
 
-            {/* Tarjeta Especial: Radar de Gastos Hormiga del Mes 🐜 */}
+            {/* Tarjeta Especial: Radar de Gastos Hormiga del Mes */}
             <View
               style={{
-                backgroundColor: isDark ? '#1C1917' : '#FEF3C7',
-                borderRadius: 16,
-                padding: 14,
+                backgroundColor: colors.surface,
+                borderRadius: 20,
+                padding: 16,
                 borderWidth: 1,
-                borderColor: isDark ? '#78350F' : '#FDE68A',
-                marginBottom: 16,
+                borderColor: colors.warning + '55',
+                marginBottom: 24,
               }}
             >
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
-                  <Text style={{ fontSize: 20 }}>🐜</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
+                  <View
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 12,
+                      backgroundColor: colors.warning + '22',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Ionicons name="cafe-outline" size={20} color={colors.warning} />
+                  </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={{ color: isDark ? '#FDE68A' : '#92400E', fontSize: 14, fontWeight: '800' }} numberOfLines={1}>
+                    <Text style={{ color: colors.text, fontSize: 14, fontFamily: FONTS.bodyBold }} numberOfLines={1}>
                       Radar de Gastos Hormiga
                     </Text>
-                    <Text style={{ color: isDark ? '#A8A29E' : '#B45309', fontSize: 11 }} numberOfLines={1}>
+                    <Text style={{ color: colors.textMuted, fontSize: 11, fontFamily: FONTS.body }} numberOfLines={1}>
                       Cafés, snacks, bebidas y salidas
                     </Text>
                   </View>
                 </View>
-                <Text style={{ color: isDark ? '#F59E0B' : '#B45309', fontSize: 17, fontWeight: '800' }}>
+                <Text style={[{ color: colors.warning, fontSize: 17 }, MONEY_TEXT_STYLE]}>
                   {formatMoney(antTotalThisMonth, cur)}
                 </Text>
               </View>
@@ -402,17 +415,17 @@ export default function AnalyticsAndBudgetsScreen() {
                     styles.progressFill,
                     {
                       width: `${Math.min(antPctOfMonth, 100)}%`,
-                      backgroundColor: antPctOfMonth > 20 ? '#EF4444' : '#F59E0B',
+                      backgroundColor: antPctOfMonth > 20 ? colors.danger : colors.warning,
                     },
                   ]}
                 />
               </View>
 
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
-                <Text style={{ color: isDark ? '#D6D3D1' : '#78350F', fontSize: 11, fontWeight: '600' }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 11, fontFamily: FONTS.bodySemi }}>
                   {antTransactionsThisMonth.length} gasto(s) hormiga este mes
                 </Text>
-                <Text style={{ color: isDark ? '#FDE68A' : '#92400E', fontSize: 11, fontWeight: '700' }}>
+                <Text style={{ color: colors.warning, fontSize: 11, fontFamily: FONTS.bodyBold }}>
                   {antPctOfMonth.toFixed(1)}% del total gastado
                 </Text>
               </View>
@@ -426,7 +439,7 @@ export default function AnalyticsAndBudgetsScreen() {
                 style={styles.newBudgetBtn}
                 onPress={handleOpenNewBudget}
               >
-                <Ionicons name="add" size={18} color="#0F172A" />
+                <Ionicons name="add" size={18} color={colors.onPrimary} />
                 <Text style={styles.newBudgetBtnText} numberOfLines={1}>Presupuesto</Text>
               </TouchableOpacity>
             </View>
@@ -436,7 +449,7 @@ export default function AnalyticsAndBudgetsScreen() {
               const limit = b.limitAmount;
               const pct = limit > 0 ? (spent / limit) * 100 : 0;
               const isOver = spent > limit;
-              const linkedCat = categories.find((c) => c.id === b.categoryId);
+              const linkedCat = b.categoryId ? categoryMap.get(b.categoryId) : undefined;
 
               return (
                 <View key={b.id} style={styles.budgetCard}>
@@ -581,14 +594,14 @@ export default function AnalyticsAndBudgetsScreen() {
             <View style={styles.cashflowCard}>
               <View style={styles.cashflowCol}>
                 <Text style={styles.cashflowLabel} numberOfLines={1}>INGRESOS</Text>
-                <Text style={[styles.cashflowVal, { color: '#4ADE80' }]} numberOfLines={1} adjustsFontSizeToFit>
+                <Text style={[styles.cashflowVal, MONEY_TEXT_STYLE, { color: colors.primary }]} numberOfLines={1} adjustsFontSizeToFit>
                   +{formatMoney(totalIncome, cur, true)}
                 </Text>
               </View>
               <View style={styles.cashflowDivider} />
               <View style={styles.cashflowCol}>
                 <Text style={styles.cashflowLabel} numberOfLines={1}>GASTOS</Text>
-                <Text style={[styles.cashflowVal, { color: '#F87171' }]} numberOfLines={1} adjustsFontSizeToFit>
+                <Text style={[styles.cashflowVal, MONEY_TEXT_STYLE, { color: colors.danger }]} numberOfLines={1} adjustsFontSizeToFit>
                   -{formatMoney(totalExpense, cur, true)}
                 </Text>
               </View>
@@ -624,7 +637,7 @@ export default function AnalyticsAndBudgetsScreen() {
                   ]}
                   numberOfLines={1}
                 >
-                  💸 Gastos
+                  Gastos
                 </Text>
               </TouchableOpacity>
 
@@ -642,7 +655,7 @@ export default function AnalyticsAndBudgetsScreen() {
                   ]}
                   numberOfLines={1}
                 >
-                  💰 Ingresos
+                  Ingresos
                 </Text>
               </TouchableOpacity>
             </View>
@@ -763,7 +776,7 @@ export default function AnalyticsAndBudgetsScreen() {
                   </Text>
 
                   {adjustedTxs.slice(0, 5).map((atx) => {
-                    const accName = accounts.find((a) => a.id === atx.accountId)?.name || 'Cuenta';
+                    const accName = accountMap.get(atx.accountId)?.name || 'Cuenta';
                     return (
                       <View
                         key={atx.id}
@@ -792,7 +805,7 @@ export default function AnalyticsAndBudgetsScreen() {
               );
             })()}
 
-            {/* Runway / Supervivencia Financiera con tu Sueldo 🧭 */}
+            {/* Runway / Supervivencia Financiera con tu Sueldo */}
             <View style={styles.runwayCard}>
               <View style={styles.runwayHeaderRow}>
                 <View
@@ -821,8 +834,8 @@ export default function AnalyticsAndBudgetsScreen() {
                   </Text>
                   <Text style={styles.runwayCardSub} numberOfLines={1}>
                     {canSurviveUntilPaycheck
-                      ? '🟢 Supervivencia asegurada hasta el próximo sueldo'
-                      : '🔴 Cuidado: Tu saldo se agotará antes de cobrar'}
+                      ? 'Supervivencia asegurada hasta el próximo sueldo'
+                      : 'Cuidado: Tu saldo se agotará antes de cobrar'}
                   </Text>
                 </View>
               </View>
@@ -908,8 +921,8 @@ export default function AnalyticsAndBudgetsScreen() {
                   ]}
                 >
                   {canSurviveUntilPaycheck
-                    ? `✓ Llegas a salvo al día de tu sueldo (en ${daysToNextPaycheck} días)`
-                    : `⚠️ Alerta: Te faltarán $${deficitAtPaycheck.toFixed(2)} para llegar a tu sueldo`}
+                    ? `Llegas a salvo al día de tu sueldo (en ${daysToNextPaycheck} días)`
+                    : `Alerta: Te faltarán ${formatMoney(deficitAtPaycheck, cur)} para llegar a tu sueldo`}
                 </Text>
 
                 <Text
@@ -1020,7 +1033,7 @@ export default function AnalyticsAndBudgetsScreen() {
           onSelect={(catId) => {
             setLinkedCategoryId(catId);
             if (catId) {
-              const cat = categories.find((c) => c.id === catId);
+              const cat = categoryMap.get(catId);
               if (cat) {
                 setBudgetIcon(cat.icon);
                 setBudgetColor(cat.color);
@@ -1114,68 +1127,69 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     container: { flex: 1, backgroundColor: colors.background },
     topSwitchRow: {
       flexDirection: 'row',
-      paddingHorizontal: 16,
+      paddingHorizontal: 20,
       paddingTop: 12,
-      paddingBottom: 4,
+      paddingBottom: 6,
       gap: 8,
     },
     topSwitchBtn: {
       flex: 1,
+      minHeight: 44,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 6,
       paddingVertical: 10,
-      borderRadius: 12,
-      backgroundColor: colors.card,
+      borderRadius: 14,
+      backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
     topSwitchBtnActive: {
-      backgroundColor: colors.accentLime || '#A7F3D0',
-      borderColor: '#34D399',
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
     },
-    topSwitchText: { color: colors.textMuted, fontSize: 13, fontWeight: '700' },
-    topSwitchTextActive: { color: colors.accentLimeText || '#064E3B', fontWeight: '800' },
-    scrollContent: { padding: 16, paddingBottom: 40 },
+    topSwitchText: { color: colors.textMuted, fontFamily: FONTS.bodyBold, fontSize: 13 },
+    topSwitchTextActive: { color: colors.onPrimary, fontFamily: FONTS.bodyBold },
+    scrollContent: { padding: 20, paddingBottom: 40 },
     infoBanner: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      backgroundColor: isDark ? '#062B20' : '#E8F5E9',
-      padding: 14,
-      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
+      padding: 16,
+      borderRadius: 20,
       borderWidth: 1,
-      borderColor: isDark ? '#064E3B' : '#A7F3D0',
-      marginBottom: 16,
+      borderColor: colors.border,
+      marginBottom: 24,
     },
-    infoBannerText: { flex: 1, color: isDark ? '#A7F3D0' : '#065F46', fontSize: 12, lineHeight: 17 },
+    infoBannerText: { flex: 1, color: colors.textSecondary, fontFamily: FONTS.body, fontSize: 12, lineHeight: 17 },
     headerSpread: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
       marginBottom: 12,
     },
-    sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
+    sectionTitle: { color: colors.text, fontFamily: FONTS.bodyBold, fontSize: 17 },
     newBudgetBtn: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.accentLime || '#A7F3D0',
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: 999,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 14,
+      minHeight: 44,
+      borderRadius: 14,
       gap: 4,
     },
-    newBudgetBtnText: { color: colors.accentLimeText || '#064E3B', fontWeight: '800', fontSize: 12 },
+    newBudgetBtnText: { color: colors.onPrimary, fontFamily: FONTS.bodyBold, fontSize: 12 },
     budgetCard: {
-      backgroundColor: colors.card,
-      borderRadius: 16,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
       padding: 16,
-      marginBottom: 12,
+      marginBottom: 14,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
-    budgetTitleText: { color: colors.text, fontSize: 16, fontWeight: '800' },
+    budgetTitleText: { color: colors.text, fontFamily: FONTS.bodyBold, fontSize: 16 },
     budgetNumbersRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
@@ -1183,79 +1197,86 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       marginTop: 10,
       marginBottom: 6,
     },
-    budgetSpentBig: { color: colors.text, fontSize: 18, fontWeight: '800' },
-    budgetLimitSmall: { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
-    budgetStatusBadge: { fontSize: 12, fontWeight: '700' },
+    budgetSpentBig: { color: colors.text, fontSize: 18, ...MONEY_TEXT_STYLE },
+    budgetLimitSmall: { color: colors.textMuted, fontSize: 13, ...MONEY_TEXT_STYLE },
+    budgetStatusBadge: { fontSize: 12, fontFamily: FONTS.bodyBold },
     addManualSpendBtn: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 6,
       marginTop: 12,
-      paddingVertical: 7,
-      borderRadius: 8,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      minHeight: 44,
+      paddingVertical: 10,
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
-    addManualSpendText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
-    accountFilterScroll: { marginBottom: 14 },
+    addManualSpendText: { color: colors.textSecondary, fontSize: 12, fontFamily: FONTS.bodySemi },
+    accountFilterScroll: { marginBottom: 16 },
     filterChip: {
       paddingHorizontal: 14,
-      paddingVertical: 8,
-      borderRadius: 999,
-      backgroundColor: colors.card,
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
       marginRight: 8,
     },
     filterChipActive: {
-      backgroundColor: isDark ? '#064E3B' : '#A7F3D0',
-      borderColor: '#34D399',
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
     },
-    filterChipText: { color: colors.text, fontSize: 12, fontWeight: '600' },
+    filterChipText: { color: colors.text, fontSize: 12, fontFamily: FONTS.bodySemi },
     cashflowCard: {
       flexDirection: 'row',
-      backgroundColor: colors.card,
-      borderRadius: 16,
-      padding: 14,
-      borderWidth: 1,
-      borderColor: colors.cardBorder,
-      marginBottom: 14,
-    },
-    cashflowCol: { flex: 1, minWidth: 0, alignItems: 'center', paddingHorizontal: 4 },
-    cashflowDivider: { width: 1, backgroundColor: colors.cardBorder, marginHorizontal: 6 },
-    cashflowLabel: { color: colors.textMuted, fontSize: 10, fontWeight: '700' },
-    cashflowVal: { fontSize: 15, fontWeight: '800', marginTop: 4 },
-    toggleRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-    toggleBtn: {
-      flex: 1,
-      paddingVertical: 10,
-      paddingHorizontal: 8,
-      borderRadius: 12,
-      backgroundColor: colors.card,
-      alignItems: 'center',
-      borderWidth: 1,
-      borderColor: colors.cardBorder,
-      minWidth: 0,
-    },
-    toggleExpenseActive: { backgroundColor: '#EF4444', borderColor: '#DC2626' },
-    toggleIncomeActive: { backgroundColor: '#10B981', borderColor: '#059669' },
-    toggleText: { fontSize: 12 },
-    toggleTextActive: { color: '#FFFFFF', fontWeight: '800' },
-    toggleTextInactive: { color: colors.textSecondary, fontWeight: '700' },
-    chartCard: {
-      backgroundColor: colors.card,
-      borderRadius: 20,
-      padding: 18,
-      borderWidth: 1,
-      borderColor: colors.cardBorder,
-    },
-    runwayCard: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.surface,
       borderRadius: 20,
       padding: 16,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
-      marginTop: 16,
+      borderColor: colors.border,
+      marginBottom: 24,
+    },
+    cashflowCol: { flex: 1, minWidth: 0, alignItems: 'center', paddingHorizontal: 4 },
+    cashflowDivider: { width: 1, backgroundColor: colors.border, marginHorizontal: 6 },
+    cashflowLabel: { color: colors.textMuted, fontFamily: FONTS.bodyBold, fontSize: 10 },
+    cashflowVal: { fontSize: 15, marginTop: 4, ...MONEY_TEXT_STYLE },
+    toggleRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+    toggleBtn: {
+      flex: 1,
+      minHeight: 44,
+      justifyContent: 'center',
+      paddingHorizontal: 8,
+      borderRadius: 14,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+      minWidth: 0,
+    },
+    toggleExpenseActive: { backgroundColor: colors.danger, borderColor: colors.danger },
+    toggleIncomeActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    toggleText: { fontSize: 12 },
+    toggleTextActive: { color: colors.onPrimary, fontFamily: FONTS.bodyBold },
+    toggleTextInactive: { color: colors.textSecondary, fontFamily: FONTS.bodyBold },
+    chartCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: 24,
+    },
+    runwayCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginTop: 8,
+      marginBottom: 24,
     },
     runwayHeaderRow: {
       flexDirection: 'row',
@@ -1263,30 +1284,30 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       marginBottom: 12,
     },
     runwayBadgeIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
+      width: 40,
+      height: 40,
+      borderRadius: 12,
       alignItems: 'center',
       justifyContent: 'center',
     },
     runwayCardTitle: {
       color: colors.text,
       fontSize: 15,
-      fontWeight: '800',
+      fontFamily: FONTS.bodyBold,
     },
     runwayCardSub: {
       color: colors.textMuted,
       fontSize: 11,
       marginTop: 2,
-      fontWeight: '600',
+      fontFamily: FONTS.bodySemi,
     },
     runwayStatsRow: {
       flexDirection: 'row',
-      backgroundColor: isDark ? '#1E293B44' : '#F1F5F9',
+      backgroundColor: colors.surfaceAlt,
       borderRadius: 14,
       padding: 12,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
       marginBottom: 12,
     },
     runwayStatCol: {
@@ -1296,19 +1317,19 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     runwayDivider: {
       width: 1,
-      backgroundColor: colors.cardBorder,
+      backgroundColor: colors.border,
       marginHorizontal: 4,
     },
     runwayStatLabel: {
       color: colors.textMuted,
       fontSize: 9,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
       letterSpacing: 0.5,
     },
     runwayStatVal: {
       color: colors.text,
       fontSize: 15,
-      fontWeight: '800',
+      ...MONEY_TEXT_STYLE,
       marginTop: 4,
     },
     runwayProgressBox: {
@@ -1316,7 +1337,7 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     runwayProgressBar: {
       height: 8,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      backgroundColor: colors.surfaceAlt,
       borderRadius: 999,
       overflow: 'hidden',
     },
@@ -1327,23 +1348,24 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     runwayProgressSub: {
       color: colors.textMuted,
       fontSize: 11,
-      fontWeight: '600',
+      fontFamily: FONTS.bodySemi,
       marginTop: 5,
       textAlign: 'center',
     },
     runwayVerdictBox: {
-      borderRadius: 12,
+      borderRadius: 14,
       padding: 12,
       borderWidth: 1,
       marginBottom: 8,
     },
     runwayVerdictTitle: {
       fontSize: 13,
-      fontWeight: '800',
+      fontFamily: FONTS.bodyBold,
       marginBottom: 4,
     },
     runwayVerdictDesc: {
-      color: isDark ? '#E2E8F0' : '#334155',
+      color: colors.textSecondary,
+      fontFamily: FONTS.body,
       fontSize: 12,
       lineHeight: 18,
     },
@@ -1354,43 +1376,45 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       marginTop: 8,
       paddingTop: 8,
       borderTopWidth: 1,
-      borderTopColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
+      borderTopColor: colors.border,
     },
     runwaySafeBudgetText: {
-      color: isDark ? '#FDE68A' : '#B45309',
+      color: colors.warning,
       fontSize: 12,
-      fontWeight: '600',
+      fontFamily: FONTS.bodySemi,
     },
     runwaySelectorLabel: {
       color: colors.textMuted,
       fontSize: 11,
-      fontWeight: '600',
+      fontFamily: FONTS.bodySemi,
       marginBottom: 4,
     },
     runwayDaysChip: {
       flex: 1,
-      paddingVertical: 7,
-      borderRadius: 8,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
       alignItems: 'center',
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : '#CBD5E1',
+      borderColor: colors.border,
     },
     runwayDaysChipActive: {
-      backgroundColor: isDark ? '#064E3B' : '#A7F3D0',
-      borderColor: '#34D399',
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
     },
     runwayDaysChipText: {
       color: colors.textMuted,
       fontSize: 11,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
     },
     runwayDaysChipTextActive: {
-      color: isDark ? '#A7F3D0' : '#064E3B',
-      fontWeight: '800',
+      color: colors.onPrimary,
+      fontFamily: FONTS.bodyBold,
     },
     emptyText: {
       color: colors.textMuted,
+      fontFamily: FONTS.body,
       textAlign: 'center',
       marginVertical: 20,
     },
@@ -1405,13 +1429,13 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       marginBottom: 8,
     },
     breakdownLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-    catName: { color: colors.text, fontSize: 14, fontWeight: '700' },
-    catCount: { color: colors.textMuted, fontSize: 11, marginTop: 1, fontWeight: '600' },
-    catTotal: { color: colors.text, fontSize: 15, fontWeight: '800' },
-    catPercent: { fontSize: 12, fontWeight: '700', marginTop: 1 },
+    catName: { color: colors.text, fontSize: 14, fontFamily: FONTS.bodyBold },
+    catCount: { color: colors.textMuted, fontSize: 11, marginTop: 1, fontFamily: FONTS.bodySemi },
+    catTotal: { color: colors.text, fontSize: 15, ...MONEY_TEXT_STYLE },
+    catPercent: { fontSize: 12, ...MONEY_TEXT_STYLE, marginTop: 1 },
     progressTrack: {
       height: 7,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      backgroundColor: colors.surfaceAlt,
       borderRadius: 999,
       overflow: 'hidden',
     },
@@ -1421,41 +1445,48 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     modalOverlay: {
       flex: 1,
-      backgroundColor: isDark ? 'rgba(2, 6, 23, 0.85)' : 'rgba(15, 23, 42, 0.6)',
+      backgroundColor: isDark ? 'rgba(7, 19, 15, 0.85)' : 'rgba(11, 31, 24, 0.5)',
       justifyContent: 'flex-end',
     },
     modalCard: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.surface,
       borderTopLeftRadius: 24,
       borderTopRightRadius: 24,
       padding: 20,
       borderTopWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
-    modalTitle: { color: colors.text, fontSize: 18, fontWeight: '800', marginBottom: 10 },
-    inputLabel: { color: colors.textMuted, fontSize: 12, fontWeight: '600', marginTop: 8, marginBottom: 4 },
+    modalTitle: { color: colors.text, fontSize: 18, fontFamily: FONTS.bodyBold, marginBottom: 10 },
+    inputLabel: { color: colors.textMuted, fontSize: 12, fontFamily: FONTS.bodySemi, marginTop: 8, marginBottom: 4 },
     input: {
-      backgroundColor: colors.inputBg,
+      backgroundColor: colors.surfaceAlt,
       color: colors.text,
-      borderRadius: 10,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
       paddingHorizontal: 14,
-      paddingVertical: 10,
+      minHeight: 44,
+      fontFamily: FONTS.body,
       fontSize: 15,
     },
     cancelBtn: {
       flex: 1,
-      paddingVertical: 12,
-      borderRadius: 12,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
       alignItems: 'center',
     },
-    cancelBtnText: { color: isDark ? '#94A3B8' : '#64748B', fontWeight: '700' },
+    cancelBtnText: { color: colors.textSecondary, fontFamily: FONTS.bodyBold },
     saveBtn: {
       flex: 1,
-      paddingVertical: 12,
-      borderRadius: 12,
-      backgroundColor: colors.accentLime || '#A7F3D0',
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.primary,
       alignItems: 'center',
     },
-    saveBtnText: { color: colors.accentLimeText || '#064E3B', fontWeight: '800' },
+    saveBtnText: { color: colors.onPrimary, fontFamily: FONTS.bodyBold },
   });

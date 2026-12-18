@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BankAccount } from '../types/finance';
-import { ThemeColors } from '../context/ThemeContext';
+import { ThemeColors, FONTS, MONEY_TEXT_STYLE } from '../context/ThemeContext';
+import { formatMoney } from '../constants/currencies';
 
 interface DraggableAccountListProps {
   accounts: BankAccount[];
@@ -89,14 +90,13 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
       style={[
         styles.rowCard,
         {
-          backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
-          borderColor: isCurrentlyDragging ? '#10B981' : isFirst ? '#10B981' : colors.cardBorder,
+          backgroundColor: colors.surfaceAlt,
+          borderColor: isCurrentlyDragging || isFirst ? colors.primary : colors.border,
           transform: isCurrentlyDragging ? [{ translateY }] : [],
           zIndex: isCurrentlyDragging ? 999 : 1,
           elevation: isCurrentlyDragging ? 8 : 0,
           shadowOpacity: isCurrentlyDragging ? 0.25 : 0,
         },
-        isFirst && (isDark ? styles.primaryRowDark : styles.primaryRowLight),
       ]}
     >
       {/* Indicador de Posición y Drag Handle */}
@@ -107,10 +107,20 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
         <Ionicons
           name="reorder-two-outline"
           size={24}
-          color={isCurrentlyDragging ? '#10B981' : isDark ? '#94A3B8' : '#64748B'}
+          color={isCurrentlyDragging ? colors.primary : colors.textMuted}
         />
-        <View style={[styles.posBadge, isFirst && styles.posBadgeFirst]}>
-          <Text style={[styles.posBadgeText, isFirst && styles.posBadgeTextFirst]}>
+        <View
+          style={[
+            styles.posBadge,
+            { backgroundColor: isFirst ? colors.primary : colors.border },
+          ]}
+        >
+          <Text
+            style={[
+              styles.posBadgeText,
+              { color: isFirst ? colors.onPrimary : colors.textSecondary },
+            ]}
+          >
             #{index + 1}
           </Text>
         </View>
@@ -129,7 +139,7 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
               : 'wallet-outline'
           }
           size={16}
-          color="#FFF"
+          color={colors.onPrimary}
         />
       </View>
 
@@ -140,14 +150,14 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
             {account.name}
           </Text>
           {isFirst && (
-            <View style={styles.primaryPill}>
-              <Ionicons name="star" size={9} color="#064E3B" />
-              <Text style={styles.primaryPillText}>Principal</Text>
+            <View style={[styles.primaryPill, { backgroundColor: colors.primary }]}>
+              <Ionicons name="star" size={9} color={colors.onPrimary} />
+              <Text style={[styles.primaryPillText, { color: colors.onPrimary }]}>Principal</Text>
             </View>
           )}
         </View>
         <Text style={[styles.accSub, { color: colors.textMuted }]} numberOfLines={1}>
-          ${account.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })} • {account.institution}
+          {formatMoney(account.balance, account.currency || 'USD', true)} · {account.institution}
         </Text>
       </View>
 
@@ -156,7 +166,7 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
         <TouchableOpacity
           disabled={isFirst}
           onPress={onMoveUp}
-          style={[styles.arrowBtn, isFirst && { opacity: 0.25 }]}
+          style={[styles.arrowBtn, { backgroundColor: colors.surface, borderColor: colors.border }, isFirst && { opacity: 0.25 }]}
           activeOpacity={0.6}
         >
           <Ionicons name="chevron-up" size={18} color={colors.text} />
@@ -165,7 +175,7 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
         <TouchableOpacity
           disabled={isLast}
           onPress={onMoveDown}
-          style={[styles.arrowBtn, isLast && { opacity: 0.25 }]}
+          style={[styles.arrowBtn, { backgroundColor: colors.surface, borderColor: colors.border }, isLast && { opacity: 0.25 }]}
           activeOpacity={0.6}
         >
           <Ionicons name="chevron-down" size={18} color={colors.text} />
@@ -268,12 +278,12 @@ export const DraggableAccountList: React.FC<DraggableAccountListProps> = ({
 
       {onClose && (
         <TouchableOpacity
-          style={styles.commitBtn}
+          style={[styles.commitBtn, { backgroundColor: colors.primary }]}
           onPress={onClose}
           activeOpacity={0.8}
         >
-          <Ionicons name="checkmark-circle" size={18} color="#064E3B" />
-          <Text style={styles.commitBtnText}>Listo, Guardar Orden</Text>
+          <Ionicons name="checkmark-circle" size={18} color={colors.onPrimary} />
+          <Text style={[styles.commitBtnText, { color: colors.onPrimary }]}>Listo, Guardar Orden</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -285,17 +295,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 10,
-    borderRadius: 12,
+    minHeight: 56,
+    borderRadius: 14,
     marginBottom: 8,
     borderWidth: 1.5,
-  },
-  primaryRowLight: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#10B981',
-  },
-  primaryRowDark: {
-    backgroundColor: '#064E3B33',
-    borderColor: '#059669',
   },
   dragHandleBox: {
     flexDirection: 'row',
@@ -303,40 +306,33 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingRight: 6,
     paddingVertical: 4,
+    minHeight: 44,
   },
   posBadge: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#94A3B833',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  posBadgeFirst: {
-    backgroundColor: '#10B981',
-  },
   posBadgeText: {
+    fontFamily: FONTS.bodyBold,
     fontSize: 11,
-    fontWeight: '700',
-    color: '#64748B',
-  },
-  posBadgeTextFirst: {
-    color: '#064E3B',
-    fontWeight: '900',
   },
   badgeIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 8,
   },
   accName: {
+    fontFamily: FONTS.bodyBold,
     fontSize: 14,
-    fontWeight: '700',
   },
   accSub: {
+    ...MONEY_TEXT_STYLE,
     fontSize: 11,
     marginTop: 2,
   },
@@ -344,21 +340,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#A7F3D0',
     paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
   },
   primaryPillText: {
-    color: '#064E3B',
+    fontFamily: FONTS.bodyBold,
     fontSize: 9,
-    fontWeight: '800',
   },
   arrowBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#94A3B822',
+    width: 36,
+    height: 44,
+    borderRadius: 14,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -367,14 +361,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#A7F3D0',
+    minHeight: 46,
     paddingVertical: 14,
-    borderRadius: 12,
+    borderRadius: 14,
     marginTop: 8,
   },
   commitBtnText: {
-    color: '#064E3B',
-    fontWeight: '800',
+    fontFamily: FONTS.bodyBold,
     fontSize: 14,
   },
 });

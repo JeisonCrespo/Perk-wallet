@@ -25,7 +25,7 @@ import { BRAND_PRESETS, GENERAL_ICONS, SmartIcon } from '../../src/components/Br
 import { KeyboardSafeModal } from '../../src/components/KeyboardSafeModal';
 import { AccountSelectorField, CategorySelectorField } from '../../src/components/PickerModal';
 import { DateField } from '../../src/components/DatePickerModal';
-import { useTheme, ThemeColors } from '../../src/context/ThemeContext';
+import { useTheme, ThemeColors, FONTS, MONEY_TEXT_STYLE } from '../../src/context/ThemeContext';
 import { formatMoney } from '../../src/constants/currencies';
 
 type ControlSubTab = 'recurring' | 'debts' | 'loans' | 'goals';
@@ -87,6 +87,8 @@ export default function ControlScreen() {
     recurringItems,
     accounts,
     categories,
+    accountMap,
+    categoryMap,
     loans,
     savingsGoals,
     installmentDebts,
@@ -573,7 +575,7 @@ export default function ControlScreen() {
     return { totalBilled, myTotalRealCost, pendingReimbursement };
   }, [sharedSubscriptions]);
 
-  // Ordenamiento de Deudas / Cuotas según Método Bola de Nieve ❄️ vs Avalancha 🏔️
+  // Ordenamiento de Deudas / Cuotas según Método Bola de Nieve vs Avalancha
   const sortedDebts = useMemo(() => {
     const active = currencyDebts.filter((d) => d.remainingBalance > 0);
     const settled = currencyDebts.filter((d) => d.remainingBalance <= 0);
@@ -637,7 +639,7 @@ export default function ControlScreen() {
           <Ionicons
             name="calendar-outline"
             size={14}
-            color={subTab === 'recurring' ? '#0F172A' : '#94A3B8'}
+            color={subTab === 'recurring' ? colors.onPrimary : colors.textSecondary}
           />
           <Text
             style={[
@@ -656,7 +658,7 @@ export default function ControlScreen() {
           <Ionicons
             name="trending-down-outline"
             size={14}
-            color={subTab === 'debts' ? '#0F172A' : '#94A3B8'}
+            color={subTab === 'debts' ? colors.onPrimary : colors.textSecondary}
           />
           <Text
             style={[styles.topTabText, subTab === 'debts' && styles.topTabTextActive]}
@@ -673,7 +675,7 @@ export default function ControlScreen() {
           <Ionicons
             name="people-outline"
             size={14}
-            color={subTab === 'loans' ? '#0F172A' : '#94A3B8'}
+            color={subTab === 'loans' ? colors.onPrimary : colors.textSecondary}
           />
           <Text
             style={[styles.topTabText, subTab === 'loans' && styles.topTabTextActive]}
@@ -689,7 +691,7 @@ export default function ControlScreen() {
           <Ionicons
             name="trophy-outline"
             size={14}
-            color={subTab === 'goals' ? '#0F172A' : '#94A3B8'}
+            color={subTab === 'goals' ? colors.onPrimary : colors.textSecondary}
           />
           <Text
             style={[styles.topTabText, subTab === 'goals' && styles.topTabTextActive]}
@@ -704,7 +706,7 @@ export default function ControlScreen() {
         {subTab === 'recurring' && (
           <>
             <View style={styles.infoBox}>
-              <Ionicons name="notifications-outline" size={24} color="#38BDF8" />
+              <Ionicons name="notifications-outline" size={24} color={colors.info} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.infoTitle}>
                   Recurrentes + Suscripciones Compartidas (Netflix, Spotify...)
@@ -756,14 +758,14 @@ export default function ControlScreen() {
             <View style={styles.headerSpread}>
               <Text style={styles.sectionTitle}>Programados ({currencyRecurringItems.length})</Text>
               <TouchableOpacity style={styles.newBtn} onPress={openAddRecurringModal}>
-                <Ionicons name="add" size={18} color="#0F172A" />
+                <Ionicons name="add" size={18} color={colors.onPrimary} />
                 <Text style={styles.newBtnText}>Nuevo Recurrente</Text>
               </TouchableOpacity>
             </View>
 
             {currencyRecurringItems.map((item) => {
-              const acc = accounts.find((a) => a.id === item.accountId);
-              const cat = categories.find((c) => c.id === item.categoryId);
+              const acc = accountMap.get(item.accountId);
+              const cat = categoryMap.get(item.categoryId);
               const remDays = item.reminderDaysBefore ?? 1;
               const peopleCount = Math.max(2, item.sharedPeopleCount || 2);
               const myShare =
@@ -802,7 +804,7 @@ export default function ControlScreen() {
                           }}
                         >
                           <Text style={[styles.freqBadgeText, { color: '#38BDF8' }]}>
-                            🔔 {remDays === 0 ? 'El mismo día' : `${remDays} ${remDays === 1 ? 'día' : 'días'} antes`}
+                            {remDays === 0 ? 'El mismo día' : `${remDays} ${remDays === 1 ? 'día' : 'días'} antes`}
                           </Text>
                         </TouchableOpacity>
                       </View>
@@ -820,7 +822,8 @@ export default function ControlScreen() {
                       <Text
                         style={[
                           styles.itemAmount,
-                          { color: item.type === 'income' ? '#4ADE80' : '#F87171' },
+                          MONEY_TEXT_STYLE,
+                          { color: item.type === 'income' ? colors.primary : colors.danger },
                         ]}
                       >
                         {item.type === 'income' ? '+' : '-'}${item.amount.toFixed(2)}
@@ -861,7 +864,7 @@ export default function ControlScreen() {
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flex: 1 }}>
                           <Text style={{ color: '#E9D5FF', fontSize: 12, fontWeight: '800' }}>
-                            👥 Compartida ({peopleCount} personas)
+                            Compartida ({peopleCount} personas)
                             {item.sharedWithNames ? `: ${item.sharedWithNames}` : ''}
                           </Text>
                           <Text style={{ color: '#C4B5FD', fontSize: 11, marginTop: 2 }}>
@@ -886,7 +889,7 @@ export default function ControlScreen() {
                               fontWeight: '800',
                             }}
                           >
-                            {item.reimbursedThisCycle ? '✓ Ya me pagaron' : '⏳ Falta cobro'}
+                            {item.reimbursedThisCycle ? 'Ya me pagaron' : 'Falta cobro'}
                           </Text>
                         </TouchableOpacity>
                       </View>
@@ -904,7 +907,7 @@ export default function ControlScreen() {
                         }}
                       >
                         <Text style={{ color: '#C084FC', fontSize: 11, fontWeight: '700' }}>
-                          👥 ¿Compartes este pago (ej. Netflix/Spotify)? Toca para dividirlo
+                          ¿Compartes este pago (ej. Netflix/Spotify)? Toca para dividirlo
                         </Text>
                       </TouchableOpacity>
                     )
@@ -964,7 +967,7 @@ export default function ControlScreen() {
         {/* ================= VISTA 2: RASTREADOR DE DEUDAS / CUOTAS (AFFIRM, KLARNA) + BOLA DE NIEVE Y AVALANCHA ================= */}
         {subTab === 'debts' && (
           <>
-            {/* Selector Interactivo: Método Bola de Nieve ❄️ vs Avalancha 🏔️ */}
+            {/* Selector Interactivo: Método Bola de Nieve vs Avalancha */}
             <View style={styles.strategyCard}>
               <Text style={styles.strategyHeaderTitle}>
                 Estrategia para Salir de Deudas y Cuotas (Affirm, Klarna, Tarjetas)
@@ -988,7 +991,7 @@ export default function ControlScreen() {
                       payoffStrategy === 'snowball' && { color: '#0F172A', fontWeight: '800' },
                     ]}
                   >
-                    ❄️ Bola de Nieve
+                    Bola de Nieve
                   </Text>
                 </TouchableOpacity>
 
@@ -1010,15 +1013,15 @@ export default function ControlScreen() {
                       payoffStrategy === 'avalanche' && { color: '#0F172A', fontWeight: '800' },
                     ]}
                   >
-                    🏔️ Avalancha
+                    Avalancha
                   </Text>
                 </TouchableOpacity>
               </View>
 
               <Text style={styles.strategyExplanation}>
                 {payoffStrategy === 'snowball'
-                  ? '❄️ Bola de Nieve (Snowball): Ordena tus deudas de MENOR a MAYOR saldo pendiente. Liquidas rápido la más pequeña primero, ganas motivación y sumas esa cuota liberada para atacar la siguiente.'
-                  : '🏔️ Avalancha (Avalanche): Ordena tus deudas de MAYOR a MENOR interés (APR %). Atacas primero la deuda más costosa para ahorrar la mayor cantidad de dinero en intereses.'}
+                  ? 'Bola de Nieve (Snowball): Ordena tus deudas de MENOR a MAYOR saldo pendiente. Liquidas rápido la más pequeña primero, ganas motivación y sumas esa cuota liberada para atacar la siguiente.'
+                  : 'Avalancha (Avalanche): Ordena tus deudas de MAYOR a MENOR interés (APR %). Atacas primero la deuda más costosa para ahorrar la mayor cantidad de dinero en intereses.'}
               </Text>
 
               <View style={styles.debtTotalsRow}>
@@ -1050,7 +1053,7 @@ export default function ControlScreen() {
 
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
                 <Text style={{ color: '#94A3B8', fontSize: 12, flex: 1 }}>
-                  💵 ¿Cuánto extra puedes abonar al mes para acelerar la bola de nieve?
+                  ¿Cuánto extra puedes abonar al mes para acelerar la bola de nieve?
                 </Text>
                 <TextInput
                   style={[
@@ -1074,7 +1077,7 @@ export default function ControlScreen() {
                 style={styles.newBtn}
                 onPress={openNewDebtModal}
               >
-                <Ionicons name="add" size={18} color="#0F172A" />
+                <Ionicons name="add" size={18} color={colors.onPrimary} />
                 <Text style={styles.newBtnText}>Agregar Cuota</Text>
               </TouchableOpacity>
             </View>
@@ -1136,8 +1139,8 @@ export default function ControlScreen() {
                           }}
                         >
                           {payoffStrategy === 'snowball'
-                            ? '🎯 OBJETIVO #1 BOLA DE NIEVE (Menor Saldo — Liquídala primero)'
-                            : '🔥 OBJETIVO #1 AVALANCHA (Mayor Interés / Prioridad)'}
+                            ? 'OBJETIVO #1 BOLA DE NIEVE (Menor Saldo — Liquídala primero)'
+                            : 'OBJETIVO #1 AVALANCHA (Mayor Interés / Prioridad)'}
                         </Text>
                       </View>
                     )}
@@ -1183,7 +1186,7 @@ export default function ControlScreen() {
                         </View>
 
                         <Text style={styles.itemSub} numberOfLines={1} ellipsizeMode="tail">
-                          📅 Fechas de pago: <Text style={{ color: colors.text, fontWeight: '700' }}>{debt.dueDates}</Text>
+                          Fechas de pago: <Text style={{ color: colors.text, fontFamily: FONTS.bodyBold }}>{debt.dueDates}</Text>
                         </Text>
                         <Text style={styles.dueText} numberOfLines={1} ellipsizeMode="tail">
                           Pago mínimo / cuota:{' '}
@@ -1197,7 +1200,7 @@ export default function ControlScreen() {
                         </Text>
                         {Boolean(debt.accountId) && (
                           <Text style={{ color: isDark ? '#A78BFA' : '#7C3AED', fontSize: 10, fontWeight: '700', marginTop: 2 }}>
-                            💳 Cuenta: {accounts.find((a) => a.id === debt.accountId)?.name || 'Vinculada'}
+                            Cuenta: {debt.accountId ? accountMap.get(debt.accountId)?.name || 'Vinculada' : 'Vinculada'}
                           </Text>
                         )}
                       </View>
@@ -1235,7 +1238,7 @@ export default function ControlScreen() {
                         </Text>
                         <Text style={{ color: isSettled ? '#4ADE80' : '#FBBF24', fontSize: 11, fontWeight: '700' }}>
                           {isSettled
-                            ? '✓ ¡Deuda Liquidada!'
+                            ? '¡Deuda Liquidada!'
                             : `Faltan $${debt.remainingBalance.toFixed(2)}`}
                         </Text>
                       </View>
@@ -1301,7 +1304,7 @@ export default function ControlScreen() {
                 style={styles.newBtn}
                 onPress={openNewLoanModal}
               >
-                <Ionicons name="add" size={18} color="#0F172A" />
+                <Ionicons name="add" size={18} color={colors.onPrimary} />
                 <Text style={styles.newBtnText}>Anote Préstamo</Text>
               </TouchableOpacity>
             </View>
@@ -1347,7 +1350,7 @@ export default function ControlScreen() {
                             ]}
                           >
                             <Text style={[styles.freqBadgeText, { color: isDark ? '#E9D5FF' : '#6B21A8' }]}>
-                              🏷️ {loan.category}
+                              {loan.category}
                             </Text>
                           </View>
                         )}
@@ -1362,17 +1365,17 @@ export default function ControlScreen() {
                       </Text>
                       {Boolean(loan.fee && loan.fee > 0) && (
                         <Text style={{ color: isDark ? '#FBBF24' : '#D97706', fontSize: 11, fontWeight: '700', marginTop: 1 }}>
-                          💸 Comisión registrada: {formatMoney(loan.fee!, cur)}
+                          Comisión registrada: {formatMoney(loan.fee!, cur)}
                         </Text>
                       )}
                       {Boolean(loan.accountId) && (
                         <Text style={{ color: isDark ? '#A78BFA' : '#7C3AED', fontSize: 11, fontWeight: '700', marginTop: 2 }}>
-                          🏦 Cuenta: {accounts.find((a) => a.id === loan.accountId)?.name || 'Asignada'}
+                          Cuenta: {loan.accountId ? accountMap.get(loan.accountId)?.name || 'Asignada' : 'Asignada'}
                         </Text>
                       )}
                       {Boolean(loan.dueDate) && (
                         <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 1 }}>
-                          📅 Promesa / Vencimiento: {loan.dueDate}
+                          Promesa / Vencimiento: {loan.dueDate}
                         </Text>
                       )}
                     </View>
@@ -1454,7 +1457,7 @@ export default function ControlScreen() {
                 style={styles.newBtn}
                 onPress={() => setShowGoalModal(true)}
               >
-                <Ionicons name="add" size={18} color="#0F172A" />
+                <Ionicons name="add" size={18} color={colors.onPrimary} />
                 <Text style={styles.newBtnText}>Nueva Meta</Text>
               </TouchableOpacity>
             </View>
@@ -1523,7 +1526,7 @@ export default function ControlScreen() {
         onClose={() => setEditingSharedRec(null)}
       >
         <Text style={styles.modalTitle}>
-          👥 Suscripción Compartida: {editingSharedRec?.title}
+          Suscripción Compartida: {editingSharedRec?.title}
         </Text>
         <Text style={{ color: '#94A3B8', fontSize: 12, lineHeight: 18, marginBottom: 10 }}>
           Si tú pagas la suscripción completa (${editingSharedRec?.amount.toFixed(2)}) pero la compartes con amigos o familia, configura aquí entre cuántos se divide.
@@ -1740,7 +1743,7 @@ export default function ControlScreen() {
         </View>
 
         {/* Frecuencia de las cuotas */}
-        <Text style={styles.inputLabel}>📅 Frecuencia de los pagos</Text>
+        <Text style={styles.inputLabel}>Frecuencia de los pagos</Text>
         <View style={{ flexDirection: 'row', gap: 8, marginVertical: 4 }}>
           {[
             { id: 'monthly' as const, label: 'Cada Mes' },
@@ -1779,7 +1782,7 @@ export default function ControlScreen() {
 
         {/* Primera fecha de pago de la cuota */}
         <DateField
-          label="🗓️ Primera fecha de pago de la cuota"
+          label="Primera fecha de pago de la cuota"
           value={debtFirstDueDate}
           onChange={setDebtFirstDueDate}
           title="Primera Cuota"
@@ -1840,7 +1843,7 @@ export default function ControlScreen() {
         )}
 
         {/* Recordatorio / Notificación */}
-        <Text style={styles.inputLabel}>🔔 Recordatorio en el Teléfono (Notificación)</Text>
+        <Text style={styles.inputLabel}>Recordatorio en el Teléfono (Notificación)</Text>
         <View style={{ flexDirection: 'row', gap: 8, marginVertical: 4 }}>
           {[
             { days: 1, label: '1 día antes' },
@@ -1876,7 +1879,7 @@ export default function ControlScreen() {
 
         {/* Cuenta bancaria vinculada */}
         <AccountSelectorField
-          label="💳 Cuenta donde se pagan las cuotas (Opcional)"
+          label="Cuenta donde se pagan las cuotas (Opcional)"
           accounts={sortedAccounts}
           selectedId={debtAccountId}
           onSelect={setDebtAccountId}
@@ -2208,7 +2211,7 @@ export default function ControlScreen() {
           </View>
         </View>
 
-        <Text style={styles.inputLabel}>🏷️ Categoría / Servicio (Opcional)</Text>
+        <Text style={styles.inputLabel}>Categoría / Servicio (Opcional)</Text>
         <TextInput
           style={styles.input}
           placeholder="Ej. Netflix, Spotify, Personal, Viaje..."
@@ -2219,7 +2222,7 @@ export default function ControlScreen() {
 
         {/* Cuenta de donde salió o entró el dinero */}
         <AccountSelectorField
-          label={`🏦 ${loanDirection === 'lent' ? '¿De qué cuenta prestaste el dinero?' : '¿En qué cuenta recibiste el préstamo?'}`}
+          label={loanDirection === 'lent' ? '¿De qué cuenta prestaste el dinero?' : '¿En qué cuenta recibiste el préstamo?'}
           accounts={sortedAccounts}
           selectedId={loanAccountId}
           onSelect={setLoanAccountId}
@@ -2230,7 +2233,7 @@ export default function ControlScreen() {
         />
 
         <DateField
-          label="📅 Fecha de promesa o vencimiento (Opcional)"
+          label="Fecha de promesa o vencimiento (Opcional)"
           value={loanDueDate}
           onChange={setLoanDueDate}
           placeholder="Elegir fecha de vencimiento..."
@@ -2457,7 +2460,7 @@ export default function ControlScreen() {
               />
               <View style={{ flex: 1 }}>
                 <Text style={{ color: '#E9D5FF', fontSize: 13, fontWeight: '800' }}>
-                  👥 ¿Es Suscripción Compartida? (Netflix, Spotify...)
+                  ¿Es Suscripción Compartida? (Netflix, Spotify...)
                 </Text>
                 <Text style={{ color: '#C4B5FD', fontSize: 11 }}>
                   Divide el costo entre varios para ver tu parte real y lo que te deben.
@@ -2522,13 +2525,13 @@ export default function ControlScreen() {
         )}
 
         <DateField
-          label="📅 Fecha del Próximo Vencimiento"
+          label="Fecha del Próximo Vencimiento"
           value={nextDueDate}
           onChange={setNextDueDate}
           title="Próximo Vencimiento"
         />
 
-        <Text style={styles.inputLabel}>🔔 Recordatorio en Android antes del vencimiento</Text>
+        <Text style={styles.inputLabel}>Recordatorio en Android antes del vencimiento</Text>
         <View style={{ flexDirection: 'row', gap: 8, marginVertical: 4 }}>
           {[
             { days: 1, label: '1 día antes' },
@@ -2604,85 +2607,87 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     container: { flex: 1, backgroundColor: colors.background },
     topTabsRow: {
       flexDirection: 'row',
-      paddingHorizontal: 12,
+      paddingHorizontal: 20,
       paddingTop: 12,
-      paddingBottom: 6,
+      paddingBottom: 8,
       gap: 6,
     },
     topTabBtn: {
       flex: 1,
+      minHeight: 44,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 4,
-      paddingVertical: 9,
-      borderRadius: 10,
-      backgroundColor: colors.card,
+      paddingVertical: 10,
+      borderRadius: 14,
+      backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
     topTabBtnActive: {
-      backgroundColor: colors.accentLime || '#A7F3D0',
-      borderColor: '#34D399',
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
     },
-    topTabText: { color: colors.textMuted, fontSize: 11, fontWeight: '700' },
-    topTabTextActive: { color: colors.accentLimeText || '#064E3B', fontWeight: '800' },
-    scrollContent: { padding: 16, paddingBottom: 40 },
+    topTabText: { color: colors.textMuted, fontFamily: FONTS.bodyBold, fontSize: 11 },
+    topTabTextActive: { color: colors.onPrimary, fontFamily: FONTS.bodyBold },
+    scrollContent: { padding: 20, paddingBottom: 40 },
     infoBox: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      backgroundColor: isDark ? '#062B20' : '#E8F5E9',
-      borderRadius: 14,
-      padding: 14,
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 20,
+      padding: 16,
       borderWidth: 1,
-      borderColor: isDark ? '#064E3B' : '#A7F3D0',
-      marginBottom: 14,
+      borderColor: colors.border,
+      marginBottom: 24,
     },
-    infoTitle: { color: isDark ? '#34D399' : '#065F46', fontSize: 14, fontWeight: '700' },
-    infoDesc: { color: colors.textMuted, fontSize: 12, marginTop: 2, lineHeight: 17 },
+    infoTitle: { color: colors.primary, fontFamily: FONTS.bodyBold, fontSize: 14 },
+    infoDesc: { color: colors.textMuted, fontFamily: FONTS.body, fontSize: 12, marginTop: 2, lineHeight: 17 },
     sharedSummaryBanner: {
-      backgroundColor: isDark ? '#1E1B4B' : '#F5F3FF',
-      borderRadius: 16,
-      padding: 14,
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 20,
+      padding: 16,
       borderWidth: 1,
-      borderColor: isDark ? '#4C1D95' : '#DDD6FE',
-      marginBottom: 16,
+      borderColor: colors.border,
+      marginBottom: 24,
     },
     sharedSubBox: {
-      backgroundColor: isDark ? '#1E1B4B' : '#F5F3FF',
-      borderRadius: 12,
-      padding: 10,
-      marginTop: 10,
-      borderWidth: 1,
-      borderColor: isDark ? '#4C1D95' : '#DDD6FE',
-    },
-    reimbursedChip: {
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: 8,
-      borderWidth: 1,
-    },
-    sharedConfigCard: {
-      backgroundColor: isDark ? '#1E1B4B' : '#F5F3FF',
-      borderRadius: 12,
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 14,
       padding: 12,
       marginTop: 10,
       borderWidth: 1,
-      borderColor: isDark ? '#4C1D95' : '#DDD6FE',
+      borderColor: colors.border,
+    },
+    reimbursedChip: {
+      paddingHorizontal: 12,
+      minHeight: 36,
+      justifyContent: 'center',
+      borderRadius: 12,
+      borderWidth: 1,
+    },
+    sharedConfigCard: {
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 14,
+      padding: 12,
+      marginTop: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     strategyCard: {
-      backgroundColor: colors.card,
-      borderRadius: 16,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
       padding: 16,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
-      marginBottom: 16,
+      borderColor: colors.border,
+      marginBottom: 24,
     },
     strategyHeaderTitle: {
       color: colors.text,
+      fontFamily: FONTS.bodyBold,
       fontSize: 14,
-      fontWeight: '800',
       marginBottom: 10,
     },
     strategySwitchRow: {
@@ -2692,31 +2697,33 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     strategyBtn: {
       flex: 1,
+      minHeight: 44,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 6,
       paddingVertical: 10,
-      borderRadius: 10,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : '#CBD5E1',
+      borderColor: colors.border,
     },
     strategyBtnSnowballActive: {
-      backgroundColor: colors.accentLime || '#A7F3D0',
-      borderColor: '#34D399',
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
     },
     strategyBtnAvalancheActive: {
-      backgroundColor: '#FB923C',
-      borderColor: '#FB923C',
+      backgroundColor: colors.warning,
+      borderColor: colors.warning,
     },
     strategyBtnText: {
       color: colors.text,
       fontSize: 12,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
     },
     strategyExplanation: {
       color: colors.textMuted,
+      fontFamily: FONTS.body,
       fontSize: 12,
       lineHeight: 17,
       marginBottom: 12,
@@ -2724,7 +2731,7 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     debtTotalsRow: {
       flexDirection: 'row',
       borderTopWidth: 1,
-      borderTopColor: colors.cardBorder,
+      borderTopColor: colors.border,
       paddingTop: 12,
     },
     priorityBanner: {
@@ -2733,63 +2740,63 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       gap: 6,
       paddingHorizontal: 10,
       paddingVertical: 6,
-      borderRadius: 8,
+      borderRadius: 12,
       marginBottom: 10,
     },
     loansSummaryCard: {
       flexDirection: 'row',
-      backgroundColor: colors.card,
-      borderRadius: 16,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
       padding: 16,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
-      marginBottom: 16,
+      borderColor: colors.border,
+      marginBottom: 24,
     },
     loansSummaryCol: { flex: 1, minWidth: 0, alignItems: 'center', paddingHorizontal: 2 },
-    loansSummaryDivider: { width: 1, backgroundColor: colors.cardBorder, marginHorizontal: 6 },
-    loansSummaryLabel: { color: colors.textMuted, fontSize: 10, fontWeight: '700' },
-    loansSummaryVal: { fontSize: 20, fontWeight: '800', marginTop: 4 },
+    loansSummaryDivider: { width: 1, backgroundColor: colors.border, marginHorizontal: 6 },
+    loansSummaryLabel: { color: colors.textMuted, fontFamily: FONTS.bodyBold, fontSize: 10 },
+    loansSummaryVal: { fontSize: 19, marginTop: 4, ...MONEY_TEXT_STYLE },
     headerSpread: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
       marginBottom: 12,
     },
-    sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
+    sectionTitle: { color: colors.text, fontFamily: FONTS.bodyBold, fontSize: 17 },
     newBtn: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.accentLime || '#A7F3D0',
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: 999,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 14,
+      minHeight: 44,
+      borderRadius: 14,
       gap: 4,
     },
-    newBtnText: { color: colors.accentLimeText || '#064E3B', fontWeight: '800', fontSize: 13 },
+    newBtnText: { color: colors.onPrimary, fontFamily: FONTS.bodyBold, fontSize: 13 },
     card: {
-      backgroundColor: colors.card,
-      borderRadius: 16,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
       padding: 16,
-      marginBottom: 12,
+      marginBottom: 14,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
     cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    itemTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
+    itemTitle: { color: colors.text, fontFamily: FONTS.bodyBold, fontSize: 16 },
     freqBadge: {
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      backgroundColor: colors.surfaceAlt,
       paddingHorizontal: 8,
-      paddingVertical: 2,
-      borderRadius: 6,
+      paddingVertical: 3,
+      borderRadius: 8,
     },
-    freqBadgeText: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },
-    itemSub: { color: colors.textMuted, fontSize: 12, marginTop: 4 },
-    dueText: { color: colors.textSecondary, fontSize: 12, marginTop: 4 },
-    dueHighlight: { color: '#F59E0B', fontWeight: '700' },
-    itemAmount: { fontSize: 18, fontWeight: '800' },
+    freqBadgeText: { color: colors.textMuted, fontFamily: FONTS.bodySemi, fontSize: 11 },
+    itemSub: { color: colors.textMuted, fontFamily: FONTS.body, fontSize: 12, marginTop: 4 },
+    dueText: { color: colors.textSecondary, fontFamily: FONTS.body, fontSize: 12, marginTop: 4 },
+    dueHighlight: { color: colors.warning, fontFamily: FONTS.bodyBold },
+    itemAmount: { fontSize: 18, ...MONEY_TEXT_STYLE },
     progressTrack: {
       height: 7,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      backgroundColor: colors.surfaceAlt,
       borderRadius: 999,
       overflow: 'hidden',
       marginTop: 12,
@@ -2797,7 +2804,7 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     progressFill: { height: '100%', borderRadius: 999 },
     actionsBox: {
       borderTopWidth: 1,
-      borderTopColor: colors.cardBorder,
+      borderTopColor: colors.border,
       marginTop: 12,
       paddingTop: 12,
     },
@@ -2806,88 +2813,101 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       alignItems: 'center',
       justifyContent: 'center',
       gap: 6,
-      backgroundColor: '#4ADE80',
+      backgroundColor: colors.primary,
+      minHeight: 44,
       paddingVertical: 10,
-      borderRadius: 10,
+      borderRadius: 14,
       marginBottom: 10,
     },
-    confirmPrimaryText: { color: '#052E16', fontWeight: '800', fontSize: 13 },
+    confirmPrimaryText: { color: colors.onPrimary, fontFamily: FONTS.bodyBold, fontSize: 13 },
     postponeRow: {
       flexDirection: 'row',
       alignItems: 'center',
       flexWrap: 'wrap',
       gap: 6,
     },
-    postponeLabel: { color: colors.textMuted, fontSize: 12, marginRight: 4 },
+    postponeLabel: { color: colors.textMuted, fontFamily: FONTS.body, fontSize: 12, marginRight: 4 },
     postponeChip: {
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: 8,
+      backgroundColor: colors.surfaceAlt,
+      paddingHorizontal: 12,
+      minHeight: 36,
+      justifyContent: 'center',
+      borderRadius: 12,
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : '#CBD5E1',
+      borderColor: colors.border,
     },
-    postponeChipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
-    modalTitle: { color: colors.text, fontSize: 18, fontWeight: '800', marginBottom: 12 },
+    postponeChipText: { color: colors.textSecondary, fontSize: 12, fontFamily: FONTS.bodySemi },
+    modalTitle: { color: colors.text, fontFamily: FONTS.bodyBold, fontSize: 18, marginBottom: 12 },
     segmentRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
     segmentBtn: {
       flex: 1,
-      paddingVertical: 10,
-      borderRadius: 10,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
       alignItems: 'center',
     },
-    segmentExpenseActive: { backgroundColor: '#EF4444' },
-    segmentIncomeActive: { backgroundColor: '#22C55E' },
+    segmentExpenseActive: { backgroundColor: colors.danger, borderColor: colors.danger },
+    segmentIncomeActive: { backgroundColor: colors.primary, borderColor: colors.primary },
     segmentText: { fontSize: 13 },
-    segmentTextActive: { color: '#FFFFFF', fontWeight: '800' },
-    segmentTextInactive: { color: isDark ? '#94A3B8' : '#475569', fontWeight: '700' },
+    segmentTextActive: { color: colors.onPrimary, fontFamily: FONTS.bodyBold },
+    segmentTextInactive: { color: colors.textSecondary, fontFamily: FONTS.bodySemi },
     brandQuickChip: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: 999,
+      paddingHorizontal: 12,
+      minHeight: 40,
+      borderRadius: 14,
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : '#CBD5E1',
+      borderColor: colors.border,
       marginRight: 8,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      backgroundColor: colors.surfaceAlt,
     },
-    brandQuickText: { color: colors.text, fontSize: 12, fontWeight: '700' },
-    inputLabel: { color: colors.textMuted, fontSize: 12, fontWeight: '600', marginTop: 8, marginBottom: 4 },
+    brandQuickText: { color: colors.text, fontSize: 12, fontFamily: FONTS.bodyBold },
+    inputLabel: { color: colors.textMuted, fontFamily: FONTS.bodySemi, fontSize: 12, marginTop: 8, marginBottom: 4 },
     input: {
-      backgroundColor: colors.inputBg,
+      backgroundColor: colors.surfaceAlt,
       color: colors.text,
-      borderRadius: 10,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
       paddingHorizontal: 14,
-      paddingVertical: 10,
+      minHeight: 44,
+      fontFamily: FONTS.body,
       fontSize: 15,
     },
     chip: {
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: 999,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      paddingHorizontal: 14,
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : '#CBD5E1',
+      borderColor: colors.border,
       marginRight: 8,
     },
-    chipText: { color: colors.text, fontSize: 12, fontWeight: '600' },
+    chipText: { color: colors.text, fontSize: 12, fontFamily: FONTS.bodySemi },
     cancelBtn: {
       flex: 1,
-      paddingVertical: 12,
-      borderRadius: 12,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
       alignItems: 'center',
     },
-    cancelBtnText: { color: isDark ? '#94A3B8' : '#64748B', fontWeight: '700' },
+    cancelBtnText: { color: colors.textSecondary, fontFamily: FONTS.bodyBold },
     saveBtn: {
       flex: 1,
-      paddingVertical: 12,
-      borderRadius: 12,
-      backgroundColor: colors.accentLime || '#A7F3D0',
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.primary,
       alignItems: 'center',
     },
-    saveBtnText: { color: colors.accentLimeText || '#064E3B', fontWeight: '800' },
+    saveBtnText: { color: colors.onPrimary, fontFamily: FONTS.bodyBold },
   });

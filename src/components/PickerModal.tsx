@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BankAccount, Category } from '../types/finance';
-import { useTheme } from '../context/ThemeContext';
+import { useTheme, FONTS } from '../context/ThemeContext';
 import { KeyboardSafeModal } from './KeyboardSafeModal';
 import { SmartIcon } from './BrandIcon';
 import { formatMoney } from '../constants/currencies';
@@ -39,7 +39,7 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
   allowEmpty = false,
   emptyLabel = 'Sin cuenta asignada',
 }) => {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const [visible, setVisible] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -90,14 +90,8 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
         style={[
           styles.rowItem,
           {
-            backgroundColor: isSel
-              ? isDark
-                ? '#064E3B44'
-                : '#ECFDF5'
-              : isDark
-              ? '#1E293B'
-              : '#F8FAFC',
-            borderColor: isSel ? '#10B981' : colors.cardBorder,
+            backgroundColor: colors.surfaceAlt,
+            borderColor: isSel ? colors.primary : colors.border,
           },
         ]}
         activeOpacity={0.75}
@@ -116,7 +110,7 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
                 : 'wallet-outline'
             }
             size={17}
-            color="#FFF"
+            color={colors.onPrimary}
           />
         </View>
         <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
@@ -125,13 +119,13 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
             {acc.ownerName ? ` (${acc.ownerName})` : ''}
           </Text>
           <Text style={[styles.rowSub, { color: colors.textMuted }]} numberOfLines={1}>
-            {formatMoney(acc.balance, currency, true)} • {acc.institution}
+            {formatMoney(acc.balance, acc.currency || currency, true)} · {acc.institution}
           </Text>
         </View>
         <Ionicons
           name={isSel ? 'checkmark-circle' : 'ellipse-outline'}
           size={22}
-          color={isSel ? '#10B981' : colors.textMuted}
+          color={isSel ? colors.primary : colors.textMuted}
         />
       </TouchableOpacity>
     );
@@ -144,8 +138,8 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
         style={[
           styles.triggerBox,
           {
-            backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
-            borderColor: colors.cardBorder,
+            backgroundColor: colors.surfaceAlt,
+            borderColor: colors.border,
           },
         ]}
         activeOpacity={0.75}
@@ -158,7 +152,7 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
             <View style={[styles.miniDot, { backgroundColor: selectedAccount.color }]} />
             <Text style={[styles.triggerText, { color: colors.text }]} numberOfLines={1}>
-              {selectedAccount.name} • {formatMoney(selectedAccount.balance, currency, true)}
+              {selectedAccount.name} · {formatMoney(selectedAccount.balance, selectedAccount.currency || currency, true)}
             </Text>
           </View>
         ) : (
@@ -172,7 +166,7 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
       <KeyboardSafeModal visible={visible} animationType="slide" onClose={() => setVisible(false)}>
         <View style={styles.modalHeader}>
           <Text style={[styles.modalTitle, { color: colors.text }]}>Seleccionar Billetera / Cuenta</Text>
-          <TouchableOpacity onPress={() => setVisible(false)}>
+          <TouchableOpacity style={styles.closeIconBtn} onPress={() => setVisible(false)}>
             <Ionicons name="close" size={22} color={colors.textMuted} />
           </TouchableOpacity>
         </View>
@@ -181,13 +175,13 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
           style={[
             styles.searchInput,
             {
-              backgroundColor: isDark ? '#0F172A' : '#F1F5F9',
-              borderColor: colors.cardBorder,
+              backgroundColor: colors.surfaceAlt,
+              borderColor: colors.border,
               color: colors.text,
             },
           ]}
           placeholder="Buscar cuenta o banco..."
-          placeholderTextColor="#64748B"
+          placeholderTextColor={colors.textMuted}
           value={search}
           onChangeText={setSearch}
         />
@@ -198,8 +192,8 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
               style={[
                 styles.rowItem,
                 {
-                  backgroundColor: !selectedId ? (isDark ? '#064E3B44' : '#ECFDF5') : (isDark ? '#1E293B' : '#F8FAFC'),
-                  borderColor: !selectedId ? '#10B981' : colors.cardBorder,
+                  backgroundColor: colors.surfaceAlt,
+                  borderColor: !selectedId ? colors.primary : colors.border,
                 },
               ]}
               onPress={() => {
@@ -211,7 +205,7 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
               <Ionicons
                 name={!selectedId ? 'checkmark-circle' : 'ellipse-outline'}
                 size={22}
-                color={!selectedId ? '#10B981' : colors.textMuted}
+                color={!selectedId ? colors.primary : colors.textMuted}
               />
             </TouchableOpacity>
           )}
@@ -238,7 +232,7 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
           )}
 
           {filtered.length === 0 && (
-            <Text style={{ color: colors.textMuted, textAlign: 'center', paddingVertical: 20, fontSize: 13 }}>
+            <Text style={{ color: colors.textMuted, fontFamily: FONTS.body, textAlign: 'center', paddingVertical: 20, fontSize: 13 }}>
               No se encontraron cuentas.
             </Text>
           )}
@@ -267,7 +261,7 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
   allowEmpty = false,
   emptyLabel = 'Sin categoría vinculada',
 }) => {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const [visible, setVisible] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -286,8 +280,8 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
         style={[
           styles.triggerBox,
           {
-            backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
-            borderColor: colors.cardBorder,
+            backgroundColor: colors.surfaceAlt,
+            borderColor: colors.border,
           },
         ]}
         activeOpacity={0.75}
@@ -314,7 +308,7 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
       <KeyboardSafeModal visible={visible} animationType="slide" onClose={() => setVisible(false)}>
         <View style={styles.modalHeader}>
           <Text style={[styles.modalTitle, { color: colors.text }]}>Selecciona Categoría</Text>
-          <TouchableOpacity onPress={() => setVisible(false)}>
+          <TouchableOpacity style={styles.closeIconBtn} onPress={() => setVisible(false)}>
             <Ionicons name="close" size={22} color={colors.textMuted} />
           </TouchableOpacity>
         </View>
@@ -323,13 +317,13 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
           style={[
             styles.searchInput,
             {
-              backgroundColor: isDark ? '#0F172A' : '#F1F5F9',
-              borderColor: colors.cardBorder,
+              backgroundColor: colors.surfaceAlt,
+              borderColor: colors.border,
               color: colors.text,
             },
           ]}
           placeholder="Buscar categoría..."
-          placeholderTextColor="#64748B"
+          placeholderTextColor={colors.textMuted}
           value={search}
           onChangeText={setSearch}
         />
@@ -340,8 +334,8 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
               style={[
                 styles.rowItem,
                 {
-                  backgroundColor: !selectedId ? (isDark ? '#064E3B44' : '#ECFDF5') : (isDark ? '#1E293B' : '#F8FAFC'),
-                  borderColor: !selectedId ? '#10B981' : colors.cardBorder,
+                  backgroundColor: colors.surfaceAlt,
+                  borderColor: !selectedId ? colors.primary : colors.border,
                 },
               ]}
               onPress={() => {
@@ -353,7 +347,7 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
               <Ionicons
                 name={!selectedId ? 'checkmark-circle' : 'ellipse-outline'}
                 size={22}
-                color={!selectedId ? '#10B981' : colors.textMuted}
+                color={!selectedId ? colors.primary : colors.textMuted}
               />
             </TouchableOpacity>
           )}
@@ -366,14 +360,8 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
                 style={[
                   styles.rowItem,
                   {
-                    backgroundColor: isSel
-                      ? isDark
-                        ? '#064E3B44'
-                        : '#ECFDF5'
-                      : isDark
-                      ? '#1E293B'
-                      : '#F8FAFC',
-                    borderColor: isSel ? '#10B981' : colors.cardBorder,
+                    backgroundColor: colors.surfaceAlt,
+                    borderColor: isSel ? colors.primary : colors.border,
                   },
                 ]}
                 activeOpacity={0.75}
@@ -391,7 +379,7 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
                 <Ionicons
                   name={isSel ? 'checkmark-circle' : 'ellipse-outline'}
                   size={22}
-                  color={isSel ? '#10B981' : colors.textMuted}
+                  color={isSel ? colors.primary : colors.textMuted}
                 />
               </TouchableOpacity>
             );
@@ -404,8 +392,8 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
 
 const styles = StyleSheet.create({
   fieldLabel: {
+    fontFamily: FONTS.bodySemi,
     fontSize: 12,
-    fontWeight: '600',
     marginTop: 10,
     marginBottom: 4,
   },
@@ -414,14 +402,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
+    borderRadius: 14,
+    paddingHorizontal: 14,
     paddingVertical: 11,
     minHeight: 46,
   },
   triggerText: {
+    fontFamily: FONTS.bodySemi,
     fontSize: 14,
-    fontWeight: '600',
     flex: 1,
   },
   miniDot: {
@@ -436,20 +424,28 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   modalTitle: {
+    fontFamily: FONTS.bodyBold,
     fontSize: 17,
-    fontWeight: '800',
+  },
+  closeIconBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   searchInput: {
+    fontFamily: FONTS.body,
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
+    borderRadius: 14,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 14,
+    minHeight: 44,
     marginBottom: 10,
   },
   groupTitle: {
+    fontFamily: FONTS.bodyBold,
     fontSize: 11,
-    fontWeight: '800',
     textTransform: 'uppercase',
     letterSpacing: 0.6,
     marginTop: 8,
@@ -459,25 +455,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 10,
-    borderRadius: 12,
+    minHeight: 54,
+    borderRadius: 14,
     borderWidth: 1,
-    marginBottom: 7,
+    marginBottom: 8,
   },
   iconBadge: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
   },
   rowTitle: {
+    fontFamily: FONTS.bodyBold,
     fontSize: 14,
-    fontWeight: '700',
   },
   rowSub: {
+    fontFamily: FONTS.body,
     fontSize: 12,
     marginTop: 1,
   },
 });
-

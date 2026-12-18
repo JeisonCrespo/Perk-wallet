@@ -11,7 +11,7 @@ import {
   Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../context/ThemeContext';
+import { useTheme, FONTS } from '../context/ThemeContext';
 import { useFinance } from '../context/FinanceContext';
 
 const { width } = Dimensions.get('window');
@@ -22,7 +22,7 @@ interface OnboardingViewProps {
 }
 
 export const OnboardingView: React.FC<OnboardingViewProps> = ({ visible, onFinish }) => {
-  const { isDark } = useTheme();
+  const { colors } = useTheme();
   const { userProfile, updateUserProfile, setHasCompletedOnboarding, loginUser } = useFinance();
 
   const [step, setStep] = useState<'welcome' | 'setup'>('welcome');
@@ -111,16 +111,16 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ visible, onFinis
 
   return (
     <Modal visible={visible} animationType="fade" transparent={false} statusBarTranslucent>
-      <View style={[styles.container, { backgroundColor: isDark ? '#041B15' : '#083E31' }]}>
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
         {/* Cabecera / Logo */}
         <View style={styles.headerRow}>
-          <View style={styles.logoPill}>
-            <Ionicons name="wallet" size={18} color="#34D399" />
-            <Text style={styles.logoText}>Perk Wallet</Text>
+          <View style={[styles.logoPill, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+            <Ionicons name="wallet-outline" size={18} color={colors.primary} />
+            <Text style={[styles.logoText, { color: colors.text, fontFamily: FONTS.bodyBold }]}>Perk Wallet</Text>
           </View>
 
           <TouchableOpacity style={styles.skipBtn} onPress={handleSkipOrGuest}>
-            <Text style={styles.skipBtnText}>Saltar</Text>
+            <Text style={[styles.skipBtnText, { color: colors.textSecondary, fontFamily: FONTS.bodySemi }]}>Saltar</Text>
           </TouchableOpacity>
         </View>
 
@@ -171,7 +171,9 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ visible, onFinis
           style={[
             styles.bottomSheet,
             {
-              backgroundColor: isDark ? '#062B20' : '#FFFFFF',
+              backgroundColor: colors.surface,
+              borderTopWidth: 1,
+              borderColor: colors.border,
               opacity: fadeContent,
               transform: [{ translateY: slideContent }],
             },
@@ -179,83 +181,89 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ visible, onFinis
         >
           {step === 'welcome' ? (
             <>
-              <Text style={[styles.title, { color: isDark ? '#F0FDF4' : '#062B20' }]}>
+              <Text style={[styles.title, { color: colors.text, fontFamily: FONTS.bodyBold }]}>
                 Toma el control{'\n'}de tu dinero
               </Text>
 
-              <Text style={[styles.subtitle, { color: isDark ? '#A7F3D0' : '#64748B' }]}>
+              <Text style={[styles.subtitle, { color: colors.textSecondary, fontFamily: FONTS.body }]}>
                 Monitorea tus gastos diarios, ahorra de forma inteligente y gestiona todas tus
                 cuentas en un solo lugar seguro.
               </Text>
 
               {/* Indicadores de carrusel (dots) */}
               <View style={styles.dotsRow}>
-                <View style={[styles.dot, styles.dotActive]} />
-                <View style={[styles.dot, { backgroundColor: isDark ? '#144637' : '#E2E8F0' }]} />
+                <View style={[styles.dot, styles.dotActive, { backgroundColor: colors.primary }]} />
+                <View style={[styles.dot, { backgroundColor: colors.border }]} />
               </View>
 
-              {/* Botón Principal "Get started" */}
+              {/* Botón Principal */}
               <TouchableOpacity
-                style={styles.primaryBtn}
+                style={[styles.primaryBtn, { backgroundColor: colors.primary, borderRadius: 14, minHeight: 48 }]}
                 onPress={handleStart}
                 activeOpacity={0.85}
               >
-                <Text style={styles.primaryBtnText}>Comenzar (Get started)</Text>
+                <Text style={[styles.primaryBtnText, { color: colors.onPrimary, fontFamily: FONTS.bodyBold }]}>Comenzar</Text>
               </TouchableOpacity>
 
-              {/* Enlace secundario "Ya tengo una cuenta" */}
+              {/* Enlace secundario */}
               <TouchableOpacity
-                style={styles.secondaryBtn}
+                style={[styles.secondaryBtn, { minHeight: 44, justifyContent: 'center' }]}
                 onPress={handleSkipOrGuest}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.secondaryBtnText, { color: isDark ? '#A7F3D0' : '#059669' }]}>
+                <Text style={[styles.secondaryBtnText, { color: colors.primary, fontFamily: FONTS.bodySemi }]}>
                   Ya tengo una cuenta / Entrar como invitado
                 </Text>
               </TouchableOpacity>
             </>
           ) : (
             <>
-              <Text style={[styles.title, { color: isDark ? '#F0FDF4' : '#062B20', fontSize: 24 }]}>
-                Personaliza tu Perfil
+              <Text style={[styles.title, { color: colors.text, fontFamily: FONTS.bodyBold, fontSize: 24 }]}>
+                Personaliza tu perfil
               </Text>
 
-              <Text style={[styles.subtitle, { color: isDark ? '#A7F3D0' : '#64748B', marginBottom: 16 }]}>
+              <Text style={[styles.subtitle, { color: colors.textSecondary, fontFamily: FONTS.body, marginBottom: 16 }]}>
                 Tus datos se guardan de forma privada y local en tu dispositivo con SQLite.
               </Text>
 
-              <Text style={[styles.inputLabel, { color: isDark ? '#A7F3D0' : '#475569' }]}>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary, fontFamily: FONTS.bodySemi }]}>
                 ¿Cuál es tu nombre?
               </Text>
               <TextInput
                 style={[
                   styles.input,
                   {
-                    backgroundColor: isDark ? '#041B15' : '#F8FAFC',
-                    color: isDark ? '#F0FDF4' : '#0F172A',
-                    borderColor: isDark ? '#144637' : '#E2E8F0',
+                    backgroundColor: colors.surfaceAlt,
+                    color: colors.text,
+                    borderColor: colors.border,
+                    borderRadius: 14,
+                    minHeight: 44,
+                    fontFamily: FONTS.body,
                   },
                 ]}
                 placeholder="Ej. Jeison"
-                placeholderTextColor="#64748B"
+                placeholderTextColor={colors.textMuted}
                 value={inputName}
                 onChangeText={setInputName}
               />
 
-              <Text style={[styles.inputLabel, { color: isDark ? '#A7F3D0' : '#475569', marginTop: 12 }]}>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary, fontFamily: FONTS.bodySemi, marginTop: 12 }]}>
                 Correo electrónico
               </Text>
               <TextInput
                 style={[
                   styles.input,
                   {
-                    backgroundColor: isDark ? '#041B15' : '#F8FAFC',
-                    color: isDark ? '#F0FDF4' : '#0F172A',
-                    borderColor: isDark ? '#144637' : '#E2E8F0',
+                    backgroundColor: colors.surfaceAlt,
+                    color: colors.text,
+                    borderColor: colors.border,
+                    borderRadius: 14,
+                    minHeight: 44,
+                    fontFamily: FONTS.body,
                   },
                 ]}
                 placeholder="Ej. jeison@ejemplo.com"
-                placeholderTextColor="#64748B"
+                placeholderTextColor={colors.textMuted}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 value={inputEmail}
@@ -263,11 +271,11 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ visible, onFinis
               />
 
               <TouchableOpacity
-                style={[styles.primaryBtn, { marginTop: 24 }]}
+                style={[styles.primaryBtn, { backgroundColor: colors.primary, borderRadius: 14, minHeight: 48, marginTop: 24 }]}
                 onPress={handleCompleteSetup}
                 activeOpacity={0.85}
               >
-                <Text style={styles.primaryBtnText}>Guardar y Entrar</Text>
+                <Text style={[styles.primaryBtnText, { color: colors.onPrimary, fontFamily: FONTS.bodyBold }]}>Guardar y entrar</Text>
               </TouchableOpacity>
             </>
           )}

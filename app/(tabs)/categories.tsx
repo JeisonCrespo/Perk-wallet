@@ -27,7 +27,7 @@ import {
 import { KeyboardSafeModal } from '../../src/components/KeyboardSafeModal';
 import { OnboardingView } from '../../src/components/OnboardingView';
 import { POPULAR_CURRENCIES, CurrencyOption } from '../../src/constants/currencies';
-import { useTheme, ThemeColors } from '../../src/context/ThemeContext';
+import { useTheme, ThemeColors, FONTS, MONEY_TEXT_STYLE } from '../../src/context/ThemeContext';
 
 const COLOR_PALETTE = [
   '#E50914',
@@ -45,10 +45,10 @@ const COLOR_PALETTE = [
 ];
 
 const RECOMMENDED_REMINDER_HOURS = [
-  { label: '🌅 09:00 AM (Mañana)', hour: 9, minute: 0, text: '09:00' },
-  { label: '☕ 02:00 PM (Almuerzo)', hour: 14, minute: 0, text: '14:00' },
-  { label: '🌙 08:00 PM (Recomendada)', hour: 20, minute: 0, text: '20:00' },
-  { label: '🛏️ 10:00 PM (Noche)', hour: 22, minute: 0, text: '22:00' },
+  { label: '09:00 AM (Mañana)', hour: 9, minute: 0, text: '09:00' },
+  { label: '02:00 PM (Almuerzo)', hour: 14, minute: 0, text: '14:00' },
+  { label: '08:00 PM (Recomendada)', hour: 20, minute: 0, text: '20:00' },
+  { label: '10:00 PM (Noche)', hour: 22, minute: 0, text: '22:00' },
 ];
 
 export default function SettingsAndCategoriesScreen() {
@@ -498,7 +498,7 @@ export default function SettingsAndCategoriesScreen() {
           <TouchableOpacity style={{ flex: 1 }} onPress={handleOpenEditProfile} activeOpacity={0.7}>
             <Text style={styles.profileName}>{userProfile.name || 'Tu Nombre'}</Text>
             <Text style={styles.profileEmail}>{userProfile.email || 'tu.correo@ejemplo.com'}</Text>
-            <Text style={styles.profileHint}>Toca para editar nombre y correo ✎</Text>
+            <Text style={styles.profileHint}>Toca para editar nombre y correo</Text>
           </TouchableOpacity>
         </View>
 
@@ -511,8 +511,8 @@ export default function SettingsAndCategoriesScreen() {
             onPress={() => setShowCurrencyModal(true)}
             activeOpacity={0.7}
           >
-            <View style={[styles.iconPill, { backgroundColor: isDark ? '#144637' : '#DCFCE7' }]}>
-              <Ionicons name="cash-outline" size={18} color={isDark ? '#34D399' : '#064E3B'} />
+            <View style={[styles.iconPill, { backgroundColor: colors.surfaceAlt }]}>
+              <Ionicons name="cash-outline" size={18} color={colors.primary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.menuRowTitle}>Moneda Principal y Secundarias</Text>
@@ -534,8 +534,8 @@ export default function SettingsAndCategoriesScreen() {
             onPress={handleOpenSecurity}
             activeOpacity={0.7}
           >
-            <View style={[styles.iconPill, { backgroundColor: isDark ? '#144637' : '#DCFCE7' }]}>
-              <Ionicons name="shield-checkmark-outline" size={18} color={isDark ? '#34D399' : '#064E3B'} />
+            <View style={[styles.iconPill, { backgroundColor: colors.surfaceAlt }]}>
+              <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.menuRowTitle}>Seguridad y Bloqueo PIN</Text>
@@ -552,8 +552,8 @@ export default function SettingsAndCategoriesScreen() {
         <View style={styles.menuBox}>
           {/* Modo Oscuro */}
           <View style={styles.menuRow}>
-            <View style={[styles.iconPill, { backgroundColor: isDark ? '#144637' : '#DCFCE7' }]}>
-              <Ionicons name={isDark ? 'moon' : 'sunny'} size={18} color={isDark ? '#34D399' : '#064E3B'} />
+            <View style={[styles.iconPill, { backgroundColor: colors.surfaceAlt }]}>
+              <Ionicons name={isDark ? 'moon-outline' : 'sunny-outline'} size={18} color={colors.primary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.menuRowTitle}>Modo Oscuro</Text>
@@ -577,8 +577,8 @@ export default function SettingsAndCategoriesScreen() {
             onPress={() => setShowDailyReminderModal(true)}
             activeOpacity={0.7}
           >
-            <View style={[styles.iconPill, { backgroundColor: isDark ? '#144637' : '#DCFCE7' }]}>
-              <Ionicons name="alarm-outline" size={18} color={isDark ? '#34D399' : '#064E3B'} />
+            <View style={[styles.iconPill, { backgroundColor: colors.surfaceAlt }]}>
+              <Ionicons name="alarm-outline" size={18} color={colors.primary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.menuRowTitle}>Recordatorio Diario de Gastos</Text>
@@ -601,8 +601,8 @@ export default function SettingsAndCategoriesScreen() {
             onPress={() => setShowCategoriesModal(true)}
             activeOpacity={0.7}
           >
-            <View style={[styles.iconPill, { backgroundColor: isDark ? '#144637' : '#DCFCE7' }]}>
-              <Ionicons name="pricetags-outline" size={18} color={isDark ? '#34D399' : '#064E3B'} />
+            <View style={[styles.iconPill, { backgroundColor: colors.surfaceAlt }]}>
+              <Ionicons name="pricetags-outline" size={18} color={colors.primary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.menuRowTitle}>Categorías de Gastos e Ingresos</Text>
@@ -621,8 +621,8 @@ export default function SettingsAndCategoriesScreen() {
             onPress={() => setShowBackupModal(true)}
             activeOpacity={0.7}
           >
-            <View style={[styles.iconPill, { backgroundColor: isDark ? '#144637' : '#DCFCE7' }]}>
-              <Ionicons name="cloud-upload-outline" size={18} color={isDark ? '#34D399' : '#064E3B'} />
+            <View style={[styles.iconPill, { backgroundColor: colors.surfaceAlt }]}>
+              <Ionicons name="cloud-upload-outline" size={18} color={colors.primary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.menuRowTitle}>Copia de Seguridad y Google Drive</Text>
@@ -639,11 +639,11 @@ export default function SettingsAndCategoriesScreen() {
 
           {/* Restablecer y Empezar de Cero */}
           <TouchableOpacity style={styles.menuRow} onPress={handleResetZero} activeOpacity={0.7}>
-            <View style={[styles.iconPill, { backgroundColor: '#FEE2E2' }]}>
-              <Ionicons name="trash-bin-outline" size={18} color="#DC2626" />
+            <View style={[styles.iconPill, { backgroundColor: colors.danger + '22' }]}>
+              <Ionicons name="trash-bin-outline" size={18} color={colors.danger} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.menuRowTitle, { color: '#DC2626' }]}>
+              <Text style={[styles.menuRowTitle, { color: colors.danger }]}>
                 Restablecer y Empezar de Cero ($0.00)
               </Text>
               <Text style={styles.menuRowSub}>
@@ -837,7 +837,7 @@ export default function SettingsAndCategoriesScreen() {
                         }}
                       >
                         <Text style={{ fontSize: 11, fontWeight: '700', color: isSecondary ? '#38BDF8' : colors.textMuted }}>
-                          {isSecondary ? '✓ Secundaria' : '+ Secundaria'}
+                          {isSecondary ? 'Secundaria' : '+ Secundaria'}
                         </Text>
                       </TouchableOpacity>
                     )}
@@ -1122,7 +1122,7 @@ export default function SettingsAndCategoriesScreen() {
             {lastDriveBackupAt && (
               <View style={[styles.lastBackupBox, { marginTop: 10 }]}>
                 <Text style={styles.lastBackupPill}>
-                  ✓ Último respaldo guardado: {lastDriveBackupAt}
+                  Último respaldo guardado: {lastDriveBackupAt}
                 </Text>
               </View>
             )}
@@ -1461,94 +1461,95 @@ export default function SettingsAndCategoriesScreen() {
 const getStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    scrollContent: { padding: 16, paddingBottom: 40 },
+    scrollContent: { padding: 20, paddingBottom: 40 },
     profileCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.card,
-      borderRadius: 18,
-      padding: 14,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 16,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
-      marginBottom: 20,
+      borderColor: colors.border,
+      marginBottom: 24,
       gap: 12,
     },
     profileAvatarImg: {
-      width: 50,
-      height: 50,
-      borderRadius: 25,
+      width: 52,
+      height: 52,
+      borderRadius: 26,
       borderWidth: 2,
-      borderColor: '#34D399',
+      borderColor: colors.primary,
     },
     profileAvatarBox: {
-      width: 50,
-      height: 50,
-      borderRadius: 25,
-      backgroundColor: '#A7F3D0',
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      backgroundColor: colors.surfaceAlt,
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 2,
-      borderColor: '#34D399',
+      borderColor: colors.primary,
     },
     profileAvatarText: {
-      color: '#064E3B',
+      color: colors.primary,
+      fontFamily: FONTS.bodyBold,
       fontSize: 22,
-      fontWeight: '800',
     },
     cameraBadge: {
       position: 'absolute',
       bottom: -2,
       right: -2,
-      width: 20,
-      height: 20,
-      borderRadius: 10,
-      backgroundColor: '#10B981',
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: colors.primary,
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 1.5,
-      borderColor: '#FFFFFF',
+      borderColor: colors.surface,
     },
     profileName: {
       color: colors.text,
+      fontFamily: FONTS.bodyBold,
       fontSize: 16,
-      fontWeight: '800',
     },
     profileBadge: {
-      backgroundColor: '#10B98122',
+      backgroundColor: colors.primary + '22',
       paddingHorizontal: 8,
       paddingVertical: 2,
-      borderRadius: 6,
+      borderRadius: 8,
     },
     profileBadgeText: {
-      color: '#10B981',
+      color: colors.primary,
+      fontFamily: FONTS.bodyBold,
       fontSize: 11,
-      fontWeight: '700',
     },
     profileEmail: {
       color: colors.textMuted,
+      fontFamily: FONTS.body,
       fontSize: 12,
       marginTop: 2,
     },
     profileHint: {
-      color: isDark ? '#34D399' : '#059669',
+      color: colors.primary,
       fontSize: 11,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
       marginTop: 6,
     },
     sectionHeaderTitle: {
       color: colors.textMuted,
       fontSize: 11,
-      fontWeight: '800',
+      fontFamily: FONTS.bodyBold,
       letterSpacing: 0.8,
       marginBottom: 8,
       marginLeft: 4,
     },
     menuBox: {
-      backgroundColor: colors.card,
-      borderRadius: 18,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
-      marginBottom: 20,
+      borderColor: colors.border,
+      marginBottom: 24,
       overflow: 'hidden',
     },
     menuRow: {
@@ -1556,26 +1557,28 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       alignItems: 'center',
       paddingHorizontal: 16,
       paddingVertical: 14,
+      minHeight: 56,
       gap: 12,
     },
     menuRowTitle: {
       color: colors.text,
       fontSize: 15,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
     },
     menuRowSub: {
       color: colors.textMuted,
+      fontFamily: FONTS.body,
       fontSize: 12,
       marginTop: 2,
     },
     menuDivider: {
       height: 1,
-      backgroundColor: colors.cardBorder,
+      backgroundColor: colors.border,
       marginHorizontal: 16,
     },
     iconPill: {
-      width: 38,
-      height: 38,
+      width: 40,
+      height: 40,
       borderRadius: 12,
       alignItems: 'center',
       justifyContent: 'center',
@@ -1583,17 +1586,19 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     currencyRow: {
       flexDirection: 'row',
       alignItems: 'center',
+      minHeight: 48,
       paddingVertical: 10,
       paddingHorizontal: 12,
-      borderRadius: 10,
+      borderRadius: 14,
       marginBottom: 4,
     },
     currencyRowCode: {
       fontSize: 14,
-      fontWeight: '800',
+      fontFamily: FONTS.bodyBold,
     },
     currencyRowName: {
       fontSize: 12,
+      fontFamily: FONTS.body,
       marginTop: 1,
     },
     modalHeaderBar: {
@@ -1601,63 +1606,67 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingTop: 50,
-      paddingHorizontal: 16,
+      paddingHorizontal: 20,
       paddingBottom: 14,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
     },
     modalHeaderBarTitle: {
-      color: '#F0FDF4',
+      color: colors.text,
       fontSize: 18,
-      fontWeight: '800',
+      fontFamily: FONTS.bodyBold,
     },
     addCatPill: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: '#A7F3D0',
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 999,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 12,
+      minHeight: 36,
+      borderRadius: 14,
       gap: 4,
     },
     addCatPillText: {
-      color: '#064E3B',
-      fontWeight: '800',
+      color: colors.onPrimary,
+      fontFamily: FONTS.bodyBold,
       fontSize: 12,
     },
     segmentContainer: {
       flexDirection: 'row',
-      paddingHorizontal: 16,
+      paddingHorizontal: 20,
       paddingVertical: 12,
       gap: 8,
     },
     segmentTab: {
       flex: 1,
-      paddingVertical: 10,
-      borderRadius: 10,
-      backgroundColor: colors.card,
+      minHeight: 44,
+      justifyContent: 'center',
+      borderRadius: 14,
+      backgroundColor: colors.surface,
       alignItems: 'center',
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
     segmentTabActive: {
-      backgroundColor: '#A7F3D0',
-      borderColor: '#34D399',
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
     },
     segmentTabText: {
       color: colors.textMuted,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
       fontSize: 13,
     },
     segmentTabTextActive: {
-      color: '#064E3B',
-      fontWeight: '800',
+      color: colors.onPrimary,
+      fontFamily: FONTS.bodyBold,
     },
     catCard: {
-      backgroundColor: colors.card,
-      borderRadius: 14,
-      padding: 14,
-      marginBottom: 10,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 16,
+      marginBottom: 12,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
     },
     catTopRow: {
       flexDirection: 'row',
@@ -1666,16 +1675,17 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     catName: {
       color: colors.text,
       fontSize: 15,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
     },
     catSub: {
       color: colors.textMuted,
+      fontFamily: FONTS.body,
       fontSize: 12,
       marginTop: 2,
     },
     modalOverlay: {
       flex: 1,
-      backgroundColor: '#00000088',
+      backgroundColor: isDark ? 'rgba(7, 19, 15, 0.85)' : 'rgba(11, 31, 24, 0.5)',
       justifyContent: 'center',
       alignItems: 'center',
       padding: 20,
@@ -1684,205 +1694,233 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
       width: '100%',
       borderRadius: 20,
       padding: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     modalHeading: {
       color: colors.text,
       fontSize: 18,
-      fontWeight: '800',
+      fontFamily: FONTS.bodyBold,
       marginBottom: 6,
     },
     switchRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      minHeight: 44,
       paddingVertical: 6,
     },
     inputLabelText: {
       color: colors.textMuted,
       fontSize: 12,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
     },
     reminderChip: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: 14,
+      minHeight: 44,
       paddingVertical: 12,
-      borderRadius: 12,
+      borderRadius: 14,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
-      backgroundColor: colors.card,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceAlt,
     },
     timeInput: {
-      width: 60,
+      width: 64,
       height: 44,
-      borderRadius: 10,
+      borderRadius: 14,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceAlt,
+      color: colors.text,
       textAlign: 'center',
       fontSize: 18,
-      fontWeight: '800',
+      ...MONEY_TEXT_STYLE,
     },
     applyTimeBtn: {
       flex: 1,
-      height: 44,
-      borderRadius: 10,
-      backgroundColor: '#A7F3D0',
+      minHeight: 44,
+      borderRadius: 14,
+      backgroundColor: colors.primary,
       alignItems: 'center',
       justifyContent: 'center',
     },
     applyTimeBtnText: {
-      color: '#064E3B',
-      fontWeight: '800',
+      color: colors.onPrimary,
+      fontFamily: FONTS.bodyBold,
       fontSize: 14,
     },
     lastBackupBox: {
       marginBottom: 14,
     },
     lastBackupPill: {
-      color: '#10B981',
+      color: colors.primary,
       fontSize: 12,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
     },
     driveCard: {
-      backgroundColor: isDark ? '#062B20' : '#ECFDF5',
+      backgroundColor: colors.surfaceAlt,
       borderRadius: 14,
-      padding: 12,
+      padding: 14,
       borderWidth: 1,
-      borderColor: isDark ? '#0C4E3D' : '#A7F3D0',
+      borderColor: colors.border,
       marginBottom: 12,
     },
     driveDisconnectedCard: {
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
-      borderColor: isDark ? '#334155' : '#CBD5E1',
+      backgroundColor: colors.surfaceAlt,
+      borderColor: colors.border,
     },
     driveDisconnectBtn: {
       marginTop: 8,
-      paddingVertical: 7,
+      minHeight: 38,
+      justifyContent: 'center',
       paddingHorizontal: 12,
-      borderRadius: 8,
-      backgroundColor: isDark ? '#3B1212' : '#FEE2E2',
+      borderRadius: 14,
+      backgroundColor: colors.danger + '22',
       alignSelf: 'flex-start',
     },
     driveDisconnectBtnText: {
-      color: '#DC2626',
+      color: colors.danger,
       fontSize: 12,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
     },
     driveConnectBtn: {
       marginTop: 8,
-      paddingVertical: 7,
-      paddingHorizontal: 12,
-      borderRadius: 8,
-      backgroundColor: '#10B981',
+      minHeight: 38,
+      justifyContent: 'center',
+      paddingHorizontal: 14,
+      borderRadius: 14,
+      backgroundColor: colors.primary,
       alignSelf: 'flex-start',
     },
     driveConnectBtnText: {
-      color: '#FFFFFF',
+      color: colors.onPrimary,
       fontSize: 12,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
     },
     driveInfoBanner: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      backgroundColor: isDark ? '#062B20' : '#ECFDF5',
-      borderRadius: 10,
-      padding: 10,
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 14,
+      padding: 12,
       marginBottom: 12,
       borderWidth: 1,
-      borderColor: isDark ? '#0C4E3D' : '#A7F3D0',
+      borderColor: colors.border,
     },
     driveInfoBannerText: {
       flex: 1,
       fontSize: 11,
-      color: isDark ? '#A7F3D0' : '#065F46',
+      color: colors.textSecondary,
       lineHeight: 16,
-      fontWeight: '600',
+      fontFamily: FONTS.bodySemi,
     },
     fullWidthPrimaryBtn: {
       width: '100%',
+      minHeight: 44,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 8,
-      backgroundColor: '#A7F3D0',
+      backgroundColor: colors.primary,
       paddingVertical: 14,
-      borderRadius: 12,
+      borderRadius: 14,
       marginBottom: 10,
     },
     fullWidthPrimaryBtnText: {
-      color: '#064E3B',
-      fontWeight: '800',
+      color: colors.onPrimary,
+      fontFamily: FONTS.bodyBold,
       fontSize: 14,
     },
     fullWidthSecondaryBtn: {
       width: '100%',
+      minHeight: 44,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 8,
-      backgroundColor: colors.card,
+      backgroundColor: colors.surfaceAlt,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
       paddingVertical: 14,
-      borderRadius: 12,
+      borderRadius: 14,
       marginBottom: 6,
     },
     fullWidthSecondaryBtnText: {
-      fontWeight: '700',
+      color: colors.text,
+      fontFamily: FONTS.bodyBold,
       fontSize: 14,
     },
     cancelBtnFull: {
       width: '100%',
+      minHeight: 44,
+      justifyContent: 'center',
       paddingVertical: 12,
-      borderRadius: 12,
+      borderRadius: 14,
       alignItems: 'center',
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     cancelBtnFullText: {
       color: colors.textMuted,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
       fontSize: 14,
     },
     cancelBtnHalf: {
       flex: 1,
+      minHeight: 44,
+      justifyContent: 'center',
       paddingVertical: 12,
-      borderRadius: 12,
+      borderRadius: 14,
       alignItems: 'center',
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     cancelBtnHalfText: {
       color: colors.textMuted,
-      fontWeight: '700',
+      fontFamily: FONTS.bodyBold,
       fontSize: 14,
     },
     primaryBtnHalf: {
       flex: 1,
+      minHeight: 44,
+      justifyContent: 'center',
       paddingVertical: 12,
-      borderRadius: 12,
-      backgroundColor: '#A7F3D0',
+      borderRadius: 14,
+      backgroundColor: colors.primary,
       alignItems: 'center',
     },
     primaryBtnHalfText: {
-      color: '#064E3B',
-      fontWeight: '800',
+      color: colors.onPrimary,
+      fontFamily: FONTS.bodyBold,
       fontSize: 14,
     },
     jsonInput: {
-      borderRadius: 10,
+      borderRadius: 14,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceAlt,
+      color: colors.text,
       padding: 12,
+      fontFamily: FONTS.body,
       fontSize: 13,
       textAlignVertical: 'top',
     },
     textInputFull: {
-      borderRadius: 10,
+      borderRadius: 14,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceAlt,
+      color: colors.text,
       paddingHorizontal: 14,
-      paddingVertical: 10,
+      minHeight: 44,
+      fontFamily: FONTS.body,
       fontSize: 15,
       marginTop: 6,
     },
@@ -1894,14 +1932,15 @@ const getStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     colorDotSelected: {
       borderWidth: 3,
-      borderColor: '#FFFFFF',
+      borderColor: colors.text,
     },
     iconChip: {
       width: 44,
       height: 44,
-      borderRadius: 10,
+      borderRadius: 12,
       borderWidth: 1,
-      borderColor: colors.cardBorder,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceAlt,
       alignItems: 'center',
       justifyContent: 'center',
       marginRight: 8,
