@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Alert, BackHandler, Pressable, ScrollView, Text, View } from 'react-native';
-import { useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
 import { Coffee, Compass, Edit3, PieChart, Plus, Trash2 } from 'lucide-react-native';
 import { useFinance } from '../../src/context/FinanceContext';
 import { GENERAL_ICONS, SmartIcon } from '../../src/components/BrandIcon';
@@ -9,6 +9,7 @@ import { MonthSummarySheet } from '../../src/components/MonthSummarySheet';
 import { CategoryBreakdown } from '../../src/types/finance';
 import { formatMoney } from '../../src/constants/currencies';
 import { formatMoneyWhole, pluralCount, shortName, signed } from '../../src/utils/formatters';
+import { getRunway } from '../../src/utils/runway';
 import { CATEGORY_COLOR_PALETTE, DEFAULT_CATEGORY_COLOR } from '../../src/constants/palette';
 import { S, T, useUI } from '../../src/ui/theme';
 import {
@@ -23,6 +24,7 @@ import {
   FormRow,
   IconButton,
   IconTile,
+  LinkText,
   ListGroup,
   ListRow,
   MetaRow,
@@ -65,6 +67,7 @@ function formatMonthLabel(ym: string): string {
 }
 
 export default function AnalyticsAndBudgetsScreen() {
+  const router = useRouter();
   const { c } = useUI();
   const { mask } = usePrivacy();
   const donutColors = useDonutColors();
@@ -111,7 +114,10 @@ export default function AnalyticsAndBudgetsScreen() {
 
   const [selectedType, setSelectedType] = useState<'expense' | 'income'>('expense');
   const [selectedAccountId, setSelectedAccountId] = useState<string>('all');
-  const [selectedMonth, setSelectedMonth] = useState<string>('all');
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
   const [customDaysToSalary, setCustomDaysToSalary] = useState<number | null>(null);
 
   const balanceAccounts = useMemo(
@@ -238,53 +244,25 @@ export default function AnalyticsAndBudgetsScreen() {
     [filteredTx]
   );
 
-  const nextPaycheckItem = useMemo(
-    () =>
-      recurringItems
-        .filter((r) => r.type === 'income' && r.active)
-        .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate))[0],
-    [recurringItems]
-  );
-
-  const autoDaysToPaycheck = useMemo(() => {
-    if (!nextPaycheckItem) return null;
-    const nextDate = new Date(nextPaycheckItem.nextDueDate);
-    const nowDate = new Date(today);
-    return Math.max(1, Math.ceil((nextDate.getTime() - nowDate.getTime()) / 86400000));
-  }, [nextPaycheckItem, today]);
-
-  const daysToNextPaycheck = customDaysToSalary ?? autoDaysToPaycheck ?? 15;
-  const currentDayOfMonth = parseInt(today.slice(8, 10), 10) || 1;
-  const currentMonthExpenses = useMemo(
-    () =>
-      transactions
-        .filter((t) => t.type === 'expense' && t.date.startsWith(today.slice(0, 7)))
-        .reduce((sum, t) => sum + t.amount + (t.fee || 0), 0),
-    [transactions, today]
-  );
-
-  const dailyBurnRate = useMemo(() => {
-    if (currentMonthExpenses > 0 && currentDayOfMonth > 0) {
-      return currentMonthExpenses / currentDayOfMonth;
+  useEffect(() => {
+    if (viewMode === 'budgets' && selectedMonth === 'all') {
+      const now = new Date();
+      setSelectedMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
     }
-    if (totalExpense > 0) return totalExpense / 30;
-    return 0;
-  }, [currentMonthExpenses, currentDayOfMonth, totalExpense]);
+  }, [viewMode, selectedMonth]);
 
-  const availableFunds = Math.max(0, includedTotalBalance);
-  const runwayDays = useMemo(() => {
-    if (dailyBurnRate <= 0) return availableFunds > 0 ? 99 : 0;
-    return Math.floor(availableFunds / dailyBurnRate);
-  }, [availableFunds, dailyBurnRate]);
-
-  const safeDailyBudget = useMemo(
-    () => (daysToNextPaycheck <= 0 ? availableFunds : availableFunds / daysToNextPaycheck),
-    [availableFunds, daysToNextPaycheck]
+  const runway = useMemo(
+    () =>
+      getRunway({
+        transactions,
+        recurringItems,
+        accountMap,
+        currency: cur,
+        includedTotalBalance,
+        customDaysToSalary,
+      }),
+    [transactions, recurringItems, accountMap, cur, includedTotalBalance, customDaysToSalary]
   );
-
-  const canSurviveUntilPaycheck = runwayDays >= daysToNextPaycheck;
-  const leftoverAtPaycheck = Math.max(0, availableFunds - dailyBurnRate * daysToNextPaycheck);
-  const deficitAtPaycheck = Math.max(0, dailyBurnRate * daysToNextPaycheck - availableFunds);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -421,15 +399,12 @@ export default function AnalyticsAndBudgetsScreen() {
         <ScreenHeader
           title="Presupuesto"
           right={
-            <Row gap={8}>
-              <Chip label="Resumen del mes" onPress={() => setShowMonthSummary(true)} />
-              <IconButton
-                icon={Plus}
-                label="Nuevo presupuesto"
-                variant="primary"
-                onPress={handleOpenNewBudget}
-              />
-            </Row>
+            <IconButton
+              icon={Plus}
+              label="Nuevo presupuesto"
+              variant="primary"
+              onPress={handleOpenNewBudget}
+            />
           }
         />
 
@@ -440,43 +415,72 @@ export default function AnalyticsAndBudgetsScreen() {
             { key: 'runway', label: 'Runway' },
           ]}
           value={viewMode}
-          onChange={setViewMode}
-        />
-
-        <MonthStepper
-          label={formatMonthLabel(selectedMonth)}
-          onPrev={() => {
-            const nextIdx = (monthIndex + 1) % availableMonths.length;
-            setSelectedMonth(availableMonths[nextIdx]);
-          }}
-          onNext={() => {
-            const prevIdx = (monthIndex - 1 + availableMonths.length) % availableMonths.length;
-            setSelectedMonth(availableMonths[prevIdx]);
+          onChange={(nextMode) => {
+            setViewMode(nextMode);
+            if (nextMode === 'budgets' && selectedMonth === 'all') {
+              setSelectedMonth(today.slice(0, 7));
+            }
           }}
         />
 
-        <StatRow>
-          <StatTile label="Ingresos" value={mask(formatMoneyWhole(totalIncome, cur))} valueColor={c.primary} />
-          <StatTile label="Gastos" value={mask(formatMoneyWhole(totalExpense, cur))} valueColor={c.danger} />
-          <StatTile
-            label="Flujo neto"
-            value={mask(signed(netCashflow, formatMoneyWhole(Math.abs(netCashflow), cur)))}
+        {viewMode !== 'runway' ? (
+          <MonthStepper
+            label={formatMonthLabel(selectedMonth)}
+            onPrev={() => {
+              const stepList =
+                viewMode === 'budgets'
+                  ? availableMonths.filter((m) => m !== 'all')
+                  : availableMonths;
+              const curIdx = Math.max(0, stepList.indexOf(selectedMonth));
+              const nextIdx = (curIdx + 1) % stepList.length;
+              setSelectedMonth(stepList[nextIdx]);
+            }}
+            onNext={() => {
+              const stepList =
+                viewMode === 'budgets'
+                  ? availableMonths.filter((m) => m !== 'all')
+                  : availableMonths;
+              const curIdx = Math.max(0, stepList.indexOf(selectedMonth));
+              const prevIdx = (curIdx - 1 + stepList.length) % stepList.length;
+              setSelectedMonth(stepList[prevIdx]);
+            }}
           />
-        </StatRow>
+        ) : null}
+
+        {viewMode !== 'runway' ? (
+          <>
+            <StatRow>
+              <StatTile label="Ingresos" value={mask(formatMoneyWhole(totalIncome, cur))} valueColor={c.primary} />
+              <StatTile label="Gastos" value={mask(formatMoneyWhole(totalExpense, cur))} valueColor={c.danger} />
+              <StatTile
+                label="Flujo neto"
+                value={mask(signed(netCashflow, formatMoneyWhole(Math.abs(netCashflow), cur)))}
+              />
+            </StatRow>
+
+            <Row between>
+              <Text style={[T.caption, { color: c.textSecondary }]}>
+                {formatMonthLabel(summaryTargetMonth)}
+              </Text>
+              <LinkText label="Resumen del mes" onPress={() => setShowMonthSummary(true)} />
+            </Row>
+          </>
+        ) : null}
 
         {viewMode === 'chart' ? (
           <>
-            <Segmented
-              options={[
-                { key: 'expense', label: 'Gastos' },
-                { key: 'income', label: 'Ingresos' },
-              ]}
-              value={selectedType}
-              onChange={setSelectedType}
-              activeTone={selectedType === 'expense' ? 'danger' : 'primary'}
-            />
-
             <ChipRow>
+              <Chip
+                label="Gastos"
+                active={selectedType === 'expense'}
+                onPress={() => setSelectedType('expense')}
+              />
+              <Chip
+                label="Ingresos"
+                active={selectedType === 'income'}
+                onPress={() => setSelectedType('income')}
+              />
+              <View style={{ width: 1, backgroundColor: c.border, alignSelf: 'stretch' }} />
               <Chip
                 label="Todas"
                 active={selectedAccountId === 'all'}
@@ -593,7 +597,7 @@ export default function AnalyticsAndBudgetsScreen() {
                 )}
                 right={
                   <>
-                    <Strong num>{antPctOfMonth.toFixed(1)}%</Strong> del total
+                    <Strong num>{Math.round(antPctOfMonth)}%</Strong> del total
                   </>
                 }
               />
@@ -678,24 +682,27 @@ export default function AnalyticsAndBudgetsScreen() {
         {viewMode === 'runway' ? (
           <>
             <RunwayCard
-              days={runwayDays}
-              progress={Math.min(1, runwayDays / Math.max(1, daysToNextPaycheck))}
-              dailySafe={mask(formatMoneyWhole(safeDailyBudget, cur))}
-              nextPaycheck={nextPaycheckItem?.nextDueDate || `${daysToNextPaycheck} días`}
+              days={runway.days}
+              progress={runway.progress}
+              dailySafe={mask(formatMoneyWhole(runway.dailySafe, cur))}
+              nextPaycheck={runway.nextPaycheck}
+              onAddIncome={() =>
+                router.push({ pathname: '/(tabs)/recurring', params: { tab: 'recurring' } })
+              }
             />
 
             <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <IconTile icon={Compass} tone={canSurviveUntilPaycheck ? 'primary' : 'danger'} />
+              <IconTile icon={Compass} tone={runway.canSurviveUntilPaycheck ? 'primary' : 'danger'} />
               <View style={{ flex: 1 }}>
                 <Text style={[T.rowTitle, { color: c.text }]}>
-                  {canSurviveUntilPaycheck
-                    ? `Llegas a salvo a tu próximo ingreso (${daysToNextPaycheck} días)`
-                    : `Alerta: te faltarán ${mask(formatMoneyWhole(deficitAtPaycheck, cur))}`}
+                  {runway.canSurviveUntilPaycheck
+                    ? `Llegas a salvo a tu próximo ingreso (${runway.daysToNextPaycheck} días)`
+                    : `Alerta: te faltarán ${mask(formatMoneyWhole(runway.deficitAtPaycheck, cur))}`}
                 </Text>
                 <Text style={[T.caption, { color: c.textSecondary }]}>
-                  {canSurviveUntilPaycheck
-                    ? `Al ritmo actual (${mask(formatMoneyWhole(dailyBurnRate, cur))}/día) te sobrarían ${mask(formatMoneyWhole(leftoverAtPaycheck, cur))}.`
-                    : `Para llegar sin apuros limita tu gasto diario a ${mask(formatMoneyWhole(safeDailyBudget, cur))}.`}
+                  {runway.canSurviveUntilPaycheck
+                    ? `Al ritmo actual (${mask(formatMoneyWhole(runway.dailyBurnRate, cur))}/día) te sobrarían ${mask(formatMoneyWhole(runway.leftoverAtPaycheck, cur))}.`
+                    : `Para llegar sin apuros limita tu gasto diario a ${mask(formatMoneyWhole(runway.dailySafe, cur))}.`}
                 </Text>
               </View>
             </Card>
@@ -706,7 +713,7 @@ export default function AnalyticsAndBudgetsScreen() {
                   <Chip
                     key={d}
                     label={`${d} días`}
-                    active={daysToNextPaycheck === d}
+                    active={customDaysToSalary === d}
                     onPress={() => setCustomDaysToSalary(d)}
                   />
                 ))}

@@ -47,6 +47,7 @@ import { MonthSummarySheet, getPreviousYearMonth } from '../../src/components/Mo
 import { computeGoalMetrics } from '../../src/utils/goalMetrics';
 import { formatMoney, POPULAR_CURRENCIES } from '../../src/constants/currencies';
 import { formatMoneyWhole, shortName, signed } from '../../src/utils/formatters';
+import { getRunway } from '../../src/utils/runway';
 import { S, T, useUI } from '../../src/ui/theme';
 import {
   Avatar,
@@ -370,50 +371,17 @@ export default function DashboardScreen() {
     return { net: inc - exp };
   }, [transactions, currentMonthPrefix, accountMap, cur]);
 
-  const runwayMetrics = useMemo(() => {
-    const daysElapsed = Math.max(1, parseInt(today.slice(8, 10), 10) || 1);
-    const monthExpenses = transactions
-      .filter((t) => {
-        if (t.type !== 'expense' || !t.date.startsWith(currentMonthPrefix)) return false;
-        const acc = accountMap.get(t.accountId);
-        return (acc?.currency || 'USD') === cur;
-      })
-      .reduce((sum, t) => sum + t.amount + (t.fee || 0), 0);
-
-    const dailyBurnRate = monthExpenses / daysElapsed;
-    const availableFunds = Math.max(0, includedTotalBalance);
-    const runwayDays =
-      dailyBurnRate <= 0
-        ? availableFunds > 0
-          ? 999
-          : 0
-        : Math.floor(availableFunds / dailyBurnRate);
-
-    const nextIncome = recurringItems
-      .filter((r) => {
-        if (r.type !== 'income') return false;
-        const acc = accountMap.get(r.accountId);
-        return (acc?.currency || 'USD') === cur;
-      })
-      .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate))[0];
-
-    let daysToNextPaycheck = 15;
-    if (nextIncome) {
-      const diffMs =
-        new Date(`${nextIncome.nextDueDate}T00:00:00`).getTime() -
-        new Date(`${today}T00:00:00`).getTime();
-      daysToNextPaycheck = Math.max(1, Math.ceil(diffMs / 86400000));
-    }
-
-    const dailySafe = availableFunds / daysToNextPaycheck;
-    const ratio = daysToNextPaycheck > 0 ? Math.min(1, runwayDays / daysToNextPaycheck) : 1;
-    return {
-      runwayDays: runwayDays >= 999 ? 99 : runwayDays,
-      progressPct: Math.round(ratio * 100),
-      dailySafe,
-      nextPaycheck: nextIncome?.nextDueDate,
-    };
-  }, [transactions, accountMap, cur, today, currentMonthPrefix, includedTotalBalance, recurringItems]);
+  const runwayMetrics = useMemo(
+    () =>
+      getRunway({
+        transactions,
+        recurringItems,
+        accountMap,
+        currency: cur,
+        includedTotalBalance,
+      }),
+    [transactions, recurringItems, accountMap, cur, includedTotalBalance]
+  );
 
   const groupedTransactionSections = useMemo<DaySection[]>(() => {
     const slice = filteredTransactions.slice(0, MAX_RECENT_TX);
@@ -782,12 +750,15 @@ export default function DashboardScreen() {
             ) : null}
 
             <RunwayCard
-              days={runwayMetrics.runwayDays}
-              progress={runwayMetrics.progressPct / 100}
+              days={runwayMetrics.days}
+              progress={runwayMetrics.progress}
               dailySafe={mask(formatMoneyWhole(runwayMetrics.dailySafe, cur))}
               nextPaycheck={runwayMetrics.nextPaycheck}
               onDetail={() =>
                 router.push({ pathname: '/(tabs)/analytics', params: { tab: 'runway' } })
+              }
+              onAddIncome={() =>
+                router.push({ pathname: '/(tabs)/recurring', params: { tab: 'recurring' } })
               }
             />
 

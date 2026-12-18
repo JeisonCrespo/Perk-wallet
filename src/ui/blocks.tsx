@@ -123,22 +123,26 @@ export function RunwayCard({
   dailySafe,
   nextPaycheck,
   onDetail,
+  onAddIncome,
 }: {
   days: number;
   progress: number; // 0..1
   dailySafe: string; // "$42"
   nextPaycheck?: string; // "31 dic"
   onDetail?: () => void;
+  onAddIncome?: () => void;
 }) {
   const { c } = useUI();
   const tone = days < 7 ? c.danger : days < 15 ? c.warning : c.primary;
+  const durationText =
+    days > 365 ? 'más de 1 año' : days > 90 ? 'más de 3 meses' : `${days} días`;
   return (
     <Card style={{ gap: 12 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <View style={{ flex: 1 }}>
           <Text style={[T.caption, { fontFamily: F.medium, color: c.textSecondary }]}>Runway</Text>
           <Text style={[T.section, { color: c.text, marginTop: 2 }]}>
-            Te alcanza para <Text style={{ fontFamily: F.num, color: tone }}>{days} días</Text>
+            Te alcanza para <Text style={{ fontFamily: F.num, color: tone }}>{durationText}</Text>
           </Text>
         </View>
         {onDetail ? <LinkText label="Detalle" onPress={onDetail} /> : null}
@@ -150,7 +154,20 @@ export function RunwayCard({
             Gasto diario seguro <Strong num>{dailySafe}</Strong>
           </>
         }
-        right={nextPaycheck ? `Próximo cheque: ${nextPaycheck}` : undefined}
+        right={
+          nextPaycheck ? (
+            `Próximo cheque: ${nextPaycheck}`
+          ) : onAddIncome ? (
+            <Text style={[T.caption, { color: c.textSecondary }]}>
+              Sin ingreso programado ·{' '}
+              <Text style={[T.link, { color: c.primary }]} onPress={onAddIncome}>
+                Agregar
+              </Text>
+            </Text>
+          ) : (
+            'Sin ingreso programado'
+          )
+        }
       />
     </Card>
   );
