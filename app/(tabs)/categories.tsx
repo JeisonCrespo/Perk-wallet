@@ -14,6 +14,7 @@ import {
   CircleDollarSign,
   Cloud,
   Edit3,
+  FileDown,
   Fingerprint,
   Lock,
   LogIn,
@@ -32,6 +33,7 @@ import {
   scheduleDailyExpenseReminder,
 } from '../../src/services/notificationService';
 import { OnboardingView } from '../../src/components/OnboardingView';
+import { ExportCsvSheet } from '../../src/components/ExportCsvSheet';
 import { CurrencyOption, POPULAR_CURRENCIES } from '../../src/constants/currencies';
 import { CATEGORY_COLOR_PALETTE } from '../../src/constants/palette';
 import { useTheme } from '../../src/context/ThemeContext';
@@ -116,6 +118,7 @@ export default function SettingsAndCategoriesScreen() {
   const [showDailyReminderModal, setShowDailyReminderModal] = useState(false);
   const [showCategoriesModal, setShowCategoriesModal] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
+  const [showExportCsvModal, setShowExportCsvModal] = useState(false);
   const [showRestoreJsonModal, setShowRestoreJsonModal] = useState(false);
   const [showDriveEmailModal, setShowDriveEmailModal] = useState(false);
   const [driveEmailInput, setDriveEmailInput] = useState('');
@@ -612,6 +615,13 @@ export default function SettingsAndCategoriesScreen() {
               onPress={() => setShowBackupModal(true)}
             />
             <SettingRow
+              icon={FileDown}
+              title="Exportar movimientos"
+              subtitle="Descarga tus movimientos en CSV para Excel o Sheets"
+              chevron
+              onPress={() => setShowExportCsvModal(true)}
+            />
+            <SettingRow
               icon={RotateCcw}
               title="Restaurar copia"
               chevron
@@ -1071,6 +1081,11 @@ export default function SettingsAndCategoriesScreen() {
           </ListGroup>
         </BottomSheet>
       ) : null}
+
+      <ExportCsvSheet
+        visible={showExportCsvModal}
+        onClose={() => setShowExportCsvModal(false)}
+      />
 
       <OnboardingView
         visible={showOnboardingModal}
