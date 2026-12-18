@@ -1,7 +1,13 @@
-name: Compilar AAB Android (Google Play)
+name: Compilar Android APK (y AAB opcional)
 
 on:
   workflow_dispatch:
+    inputs:
+      aab:
+        description: 'Compilar también AAB para Google Play'
+        required: false
+        default: false
+        type: boolean
   push:
     branches:
       - main
@@ -12,7 +18,7 @@ permissions:
   contents: write
 
 jobs:
-  build-android-apk:
+  build-android:
     runs-on: ubuntu-latest
     steps:
       - name: Descargar código del repositorio
@@ -29,41 +35,59 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Activar Caché de Gradle para compilación rápida
+      - name: Activar caché de Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Instalar dependencias npm
         run: npm install --legacy-peer-deps
+
+      - name: Revisión de tipos TypeScript
+        run: npx tsc --noEmit
+
+      - name: Leer versión desde app.json
+        id: app_version
+        run: echo "VERSION=$(node -p "require('./app.json').expo.version")" >> "$GITHUB_OUTPUT"
 
       - name: Generar carpeta nativa Android (Expo Prebuild)
         run: npx expo prebuild --platform android --clean
         env:
           EXPO_NO_GIT_STATUS: 1
 
-      - name: Compilar archivo AAB Release (Google Play)
+      - name: Compilar archivo APK Release
         working-directory: ./android
-        run: chmod +x gradlew && ./gradlew bundleRelease --no-daemon
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
 
-      - name: Renombrar AAB con versión 1.1.0
+      - name: Compilar archivo AAB Release (solo con workflow_dispatch aab=true)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.aab == true }}
+        working-directory: ./android
+        run: ./gradlew bundleRelease --no-daemon
+
+      - name: Renombrar artefactos con versión de app.json
         run: |
-          cp android/app/build/outputs/bundle/release/app-release.aab Perk-Wallet-v1.1.0.aab
-          cp android/app/build/outputs/bundle/release/app-release.aab Perk-Wallet.aab
+          cp android/app/build/outputs/apk/release/app-release.apk "Perk-Wallet-v${{ steps.app_version.outputs.VERSION }}.apk"
+          if [ -f android/app/build/outputs/bundle/release/app-release.aab ]; then
+            cp android/app/build/outputs/bundle/release/app-release.aab "Perk-Wallet-v${{ steps.app_version.outputs.VERSION }}.aab"
+          fi
 
-      - name: Subir AAB como Artefacto descargable
+      - name: Subir APK como artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: Perk-Wallet-v1.1.0-AAB
-          path: Perk-Wallet-v1.1.0.aab
+          name: Perk-Wallet-v${{ steps.app_version.outputs.VERSION }}-APK
+          path: Perk-Wallet-v${{ steps.app_version.outputs.VERSION }}.apk
 
-      - name: Publicar AAB v1.1.0 en GitHub Releases
+      - name: Subir AAB como artefacto (si aab=true)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.aab == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Perk-Wallet-v${{ steps.app_version.outputs.VERSION }}-AAB
+          path: Perk-Wallet-v${{ steps.app_version.outputs.VERSION }}.aab
+
+      - name: Publicar APK en GitHub Releases (solo etiquetas v*)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0
-          name: "Perk Wallet Android AAB (v1.1.0) — Rendimiento, Rediseño y Google Play"
+          tag_name: ${{ github.ref_name }}
+          name: "Perk Wallet Android (v${{ steps.app_version.outputs.VERSION }})"
           make_latest: true
-          body: |
-            ### Perk Wallet v1.1.0 — Lista para Google Play (AAB, API 36, Rendimiento y Rediseño)
           files: |
-            Perk-Wallet-v1.1.0.aab
-            Perk-Wallet.aab
-            android/app/build/outputs/bundle/release/app-release.aab
+            Perk-Wallet-v${{ steps.app_version.outputs.VERSION }}.apk
