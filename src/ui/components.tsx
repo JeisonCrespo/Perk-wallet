@@ -40,25 +40,40 @@ export function Screen({
 }) {
   const { c } = useUI();
   const insets = useSafeAreaInsets();
-  const content: ViewStyle = {
-    paddingTop: insets.top + S.screenTop,
-    paddingHorizontal: S.screenX,
-    paddingBottom: 32,
-    gap,
-  };
   if (!scroll) {
-    return <View style={[{ flex: 1, backgroundColor: c.background }, content]}>{children}</View>;
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: c.background,
+          paddingTop: insets.top + S.screenTop,
+          paddingHorizontal: S.screenX,
+          paddingBottom: 32,
+          gap,
+        }}
+      >
+        {children}
+      </View>
+    );
   }
   return (
-    <ScrollView
-      ref={scrollRef}
-      style={{ flex: 1, backgroundColor: c.background }}
-      contentContainerStyle={content}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-    >
-      {children}
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <View style={{ height: insets.top, backgroundColor: c.background }} />
+      <ScrollView
+        ref={scrollRef}
+        style={{ flex: 1, backgroundColor: c.background }}
+        contentContainerStyle={{
+          paddingTop: S.screenTop,
+          paddingHorizontal: S.screenX,
+          paddingBottom: 32,
+          gap,
+        }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {children}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -989,9 +1004,8 @@ export function Divider() {
 
 /** Espaciado interno de Screen para listas (FlatList / SectionList) sin padding suelto en pantallas. */
 export function useScreenContainerStyle(gap: number = S.sectionTight): ViewStyle {
-  const insets = useSafeAreaInsets();
   return {
-    paddingTop: insets.top + S.screenTop,
+    paddingTop: S.screenTop,
     paddingHorizontal: S.screenX,
     paddingBottom: 32,
     gap,

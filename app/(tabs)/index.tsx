@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
   ArrowLeftRight,
@@ -46,7 +47,7 @@ import { CalendarHistorySheet } from '../../src/components/CalendarHistorySheet'
 import { MonthSummarySheet, getPreviousYearMonth } from '../../src/components/MonthSummarySheet';
 import { computeGoalMetrics } from '../../src/utils/goalMetrics';
 import { formatMoney, POPULAR_CURRENCIES } from '../../src/constants/currencies';
-import { formatMoneyWhole, shortName, signed } from '../../src/utils/formatters';
+import { formatDayShort, formatMoneyWhole, shortName, signed } from '../../src/utils/formatters';
 import { getRunway } from '../../src/utils/runway';
 import { S, T, useUI } from '../../src/ui/theme';
 import {
@@ -169,9 +170,10 @@ const REMIT_COUNTRIES = [
 export default function DashboardScreen() {
   const router = useRouter();
   const { c } = useUI();
+  const insets = useSafeAreaInsets();
   const { hidden, mask } = usePrivacy();
   const { showUndo } = useUndo();
-  const screenContentStyle = useScreenContainerStyle(S.section);
+  const screenContentStyle = useScreenContainerStyle(0);
   const {
     loading,
     accounts,
@@ -390,7 +392,8 @@ export default function DashboardScreen() {
     for (const tx of slice) {
       let g = map.get(tx.date);
       if (!g) {
-        const label = tx.date === today ? 'Hoy' : tx.date === yesterday ? 'Ayer' : tx.date;
+        const label =
+          tx.date === today ? 'Hoy' : tx.date === yesterday ? 'Ayer' : formatDayShort(tx.date);
         g = { title: label, date: tx.date, dayTotal: 0, data: [] };
         map.set(tx.date, g);
         groups.push(g);
@@ -551,6 +554,7 @@ export default function DashboardScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
+      <View style={{ height: insets.top, backgroundColor: c.background }} />
       <SectionList
         ref={scrollRef}
         sections={groupedTransactionSections}
@@ -562,7 +566,7 @@ export default function DashboardScreen() {
         renderSectionHeader={({ section }) => (
           <DayGroupHeaderCard
             label={section.title}
-            total={mask(formatMoney(Math.abs(section.dayTotal), cur))}
+            total={mask(signed(section.dayTotal, formatMoney(Math.abs(section.dayTotal), cur)))}
             positive={section.dayTotal > 0}
           />
         )}
@@ -572,9 +576,19 @@ export default function DashboardScreen() {
           const destAcc = tx.toAccountId ? accountMap.get(tx.toAccountId) : undefined;
           const isTransfer = tx.type === 'transfer';
           const isLast = index === section.data.length - 1;
+          const isRecurringTx = Boolean(tx.recurringId || /\(Recurrente/i.test(tx.description));
+          const accLabel = acc?.name || acc?.institution || '';
           const subText = isTransfer
             ? `${acc?.name || 'Origen'} → ${destAcc?.name || 'Destino'}`
-            : `${tx.remitCountry ? `Envío · ${tx.remitCountry}` : tx.isAntExpense ? 'Hormiga' : shortName(cat?.name) || 'General'} · ${acc?.name || acc?.institution || ''}${tx.isApplied === false ? ' · Programado' : ''}`;
+            : `${
+                tx.remitCountry
+                  ? `Envío · ${tx.remitCountry}`
+                  : isRecurringTx
+                  ? 'Recurrente'
+                  : tx.isAntExpense
+                  ? 'Hormiga'
+                  : shortName(cat?.name) || 'General'
+              } · ${accLabel}${tx.isApplied === false ? ' · Programado' : ''}`;
 
           return (
             <DayGroupItemCard last={isLast}>
@@ -590,7 +604,7 @@ export default function DashboardScreen() {
                     />
                   ) : undefined
                 }
-                title={tx.description}
+                title={shortName(tx.description)}
                 subtitle={subText}
                 amount={mask(formatMoney(tx.amount, cur))}
                 kind={tx.type}
@@ -624,7 +638,8 @@ export default function DashboardScreen() {
           ) : undefined
         }
         ListHeaderComponent={
-          <Stack gap={S.section}>
+          <View style={{ marginBottom: S.headerGap }}>
+            <Stack gap={S.section}>
             <GreetingHeader
               name={userProfile.name.trim()}
               initial={(userProfile.name.trim() || 'P').charAt(0).toUpperCase()}
@@ -845,6 +860,7 @@ export default function DashboardScreen() {
               </ChipRow>
             </Section>
           </Stack>
+          </View>
         }
       />
 

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import {
@@ -287,6 +287,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [privacyMode, setPrivacyModeState] = useState(false);
   const [lastMonthSummary, setLastMonthSummaryState] = useState('');
   const [hasCompletedOnboarding, setHasCompletedOnboardingState] = useState(true);
+  const confirmingRecIdsRef = useRef(new Set<string>());
 
   const refreshAll = useCallback(async () => {
     try {
@@ -2122,81 +2123,94 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     customAmount?: number,
     customFee?: number
   ) => {
+    if (confirmingRecIdsRef.current.has(recurringId)) return;
     const item = recurringItems.find((r) => r.id === recurringId);
     if (!item) return;
 
-    const finalAmount = customAmount !== undefined ? customAmount : item.amount;
-    const today = new Date().toISOString().split('T')[0];
+    confirmingRecIdsRef.current.add(recurringId);
+    try {
+      const db = await getDb();
+      const fresh = await db.getFirstAsync<{ next_due_date: string }>(
+        'SELECT next_due_date FROM recurring_items WHERE id = ? AND active = 1',
+        [recurringId]
+      );
+      if (!fresh || fresh.next_due_date !== item.nextDueDate) {
+        return;
+      }
 
-    await addTransaction({
-      accountId: item.accountId,
-      categoryId: item.categoryId,
-      type: item.type,
-      amount: finalAmount,
-      fee: customFee || 0,
-      description: `${item.title} (Recurrente confirmado)`,
-      date: today,
-      recurringId: item.id,
-    });
+      const finalAmount = customAmount !== undefined ? customAmount : item.amount;
+      const today = new Date().toISOString().split('T')[0];
 
-    const db = await getDb();
+      await addTransaction({
+        accountId: item.accountId,
+        categoryId: item.categoryId,
+        type: item.type,
+        amount: finalAmount,
+        fee: customFee || 0,
+        description: item.title,
+        date: today,
+        recurringId: item.id,
+      });
 
-    // Si es un pago compartido y aún no le han pagado, enviar la parte ajena a Préstamos bajo la categoría del recurrente
-    if (item.isShared && !item.reimbursedThisCycle && item.type === 'expense') {
-      const peopleCount = item.sharedPeopleCount && item.sharedPeopleCount > 1 ? item.sharedPeopleCount : 2;
-      const myShare = item.myShareAmount && item.myShareAmount > 0 ? item.myShareAmount : finalAmount / peopleCount;
-      const owedByOthers = Math.max(0, Number((finalAmount - myShare).toFixed(2)));
+      // Si es un pago compartido y aún no le han pagado, enviar la parte ajena a Préstamos bajo la categoría del recurrente
+      if (item.isShared && !item.reimbursedThisCycle && item.type === 'expense') {
+        const peopleCount = item.sharedPeopleCount && item.sharedPeopleCount > 1 ? item.sharedPeopleCount : 2;
+        const myShare = item.myShareAmount && item.myShareAmount > 0 ? item.myShareAmount : finalAmount / peopleCount;
+        const owedByOthers = Math.max(0, Number((finalAmount - myShare).toFixed(2)));
 
-      if (owedByOthers > 0) {
-        const sharedNames = item.sharedWithNames?.trim() || 'Compartido';
-        // Buscar si ya existe un préstamo pendiente del mismo gasto recurrente y misma persona para sumarlo en uno solo
-        const existingLoan = await db.getFirstAsync<{ id: string; total_amount: number }>(
-          `SELECT id, total_amount FROM loans
-           WHERE is_settled = 0
-             AND direction = 'lent'
-             AND LOWER(TRIM(COALESCE(category, ''))) = LOWER(TRIM(?))
-             AND LOWER(TRIM(person_name)) = LOWER(TRIM(?))
-           LIMIT 1`,
-          [item.title, sharedNames]
-        );
-
-        if (existingLoan) {
-          const newTotal = Number((Number(existingLoan.total_amount) + owedByOthers).toFixed(2));
-          await db.runAsync(
-            `UPDATE loans SET total_amount = ?, date = ?, notes = ? WHERE id = ?`,
-            [
-              newTotal,
-              today,
-              `Acumulado de ${item.title} (Último cargo: ${today})`,
-              existingLoan.id,
-            ]
+        if (owedByOthers > 0) {
+          const sharedNames = item.sharedWithNames?.trim() || 'Compartido';
+          // Buscar si ya existe un préstamo pendiente del mismo gasto recurrente y misma persona para sumarlo en uno solo
+          const existingLoan = await db.getFirstAsync<{ id: string; total_amount: number }>(
+            `SELECT id, total_amount FROM loans
+             WHERE is_settled = 0
+               AND direction = 'lent'
+               AND LOWER(TRIM(COALESCE(category, ''))) = LOWER(TRIM(?))
+               AND LOWER(TRIM(person_name)) = LOWER(TRIM(?))
+             LIMIT 1`,
+            [item.title, sharedNames]
           );
-        } else {
-          const loanId = `loan-shared-${Date.now()}`;
-          await db.runAsync(
-            `INSERT INTO loans (id, person_name, direction, total_amount, paid_amount, fee, category, notes, date, due_date, is_settled, account_id)
-             VALUES (?, ?, 'lent', ?, 0, 0, ?, ?, ?, NULL, 0, ?)`,
-            [
-              loanId,
-              sharedNames,
-              owedByOthers,
-              item.title,
-              `Parte compartida de ${item.title} (Mi parte: $${myShare.toFixed(2)})`,
-              today,
-              item.accountId,
-            ]
-          );
+
+          if (existingLoan) {
+            const newTotal = Number((Number(existingLoan.total_amount) + owedByOthers).toFixed(2));
+            await db.runAsync(
+              `UPDATE loans SET total_amount = ?, date = ?, notes = ? WHERE id = ?`,
+              [
+                newTotal,
+                today,
+                `Acumulado de ${item.title} (Último cargo: ${today})`,
+                existingLoan.id,
+              ]
+            );
+          } else {
+            const loanId = `loan-shared-${Date.now()}`;
+            await db.runAsync(
+              `INSERT INTO loans (id, person_name, direction, total_amount, paid_amount, fee, category, notes, date, due_date, is_settled, account_id)
+               VALUES (?, ?, 'lent', ?, 0, 0, ?, ?, ?, NULL, 0, ?)`,
+              [
+                loanId,
+                sharedNames,
+                owedByOthers,
+                item.title,
+                `Parte compartida de ${item.title} (Mi parte: $${myShare.toFixed(2)})`,
+                today,
+                item.accountId,
+              ]
+            );
+          }
         }
       }
-    }
 
-    const nextCycleDate = calculateNextCycleDate(item.nextDueDate, item.frequency);
-    await db.runAsync(
-      `UPDATE recurring_items SET next_due_date = ?, postponed_until = NULL, reimbursed_this_cycle = 0 WHERE id = ?`,
-      [nextCycleDate, recurringId]
-    );
-    await refreshAll();
-    hapticSuccess();
+      const nextCycleDate = calculateNextCycleDate(item.nextDueDate, item.frequency);
+      await db.runAsync(
+        `UPDATE recurring_items SET next_due_date = ?, postponed_until = NULL, reimbursed_this_cycle = 0 WHERE id = ?`,
+        [nextCycleDate, recurringId]
+      );
+      await refreshAll();
+      hapticSuccess();
+    } finally {
+      confirmingRecIdsRef.current.delete(recurringId);
+    }
   };
 
   const postponeRecurringItem = async (recurringId: string, daysToPostpone: number) => {

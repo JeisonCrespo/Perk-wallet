@@ -54,6 +54,14 @@ export function formatTime12h(hhmm: string): string {
   return formatHourMinute12h(h, m);
 }
 
+export function formatDayShort(dateStr: string): string {
+  const parts = (dateStr || '').split('-').map(Number);
+  if (parts.length !== 3 || isNaN(parts[1]) || isNaN(parts[2])) return dateStr;
+  const monthLabel = SHORT_MONTHS_ES[parts[1] - 1];
+  if (!monthLabel) return dateStr;
+  return `${parts[2]} ${monthLabel}`;
+}
+
 export function formatRelativeBackup(isoOrRaw: string): string {
   const d = new Date(isoOrRaw);
   if (isNaN(d.getTime())) return isoOrRaw;

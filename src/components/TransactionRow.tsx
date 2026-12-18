@@ -47,7 +47,7 @@ export const TransactionRow = React.memo<TransactionRowProps>(
               numberOfLines={1}
               ellipsizeMode="tail"
             >
-              {tx.description}
+              {tx.description ? shortName(tx.description) : ''}
             </Text>
             {(tx.isAntExpense || tx.categoryId === 'cat-ant') && (
               <View
@@ -69,7 +69,7 @@ export const TransactionRow = React.memo<TransactionRowProps>(
           >
             {isTransfer
               ? `${account?.name || 'Origen'} → ${destAccount?.name || 'Destino'}`
-              : `${shortName(category?.name) || 'General'} • ${account?.institution || account?.name || ''}`}
+              : `${tx.recurringId || /\(Recurrente/i.test(tx.description) ? 'Recurrente' : shortName(category?.name) || 'General'} • ${account?.institution || account?.name || ''}`}
           </Text>
 
           {tx.fee !== undefined && tx.fee > 0 && (

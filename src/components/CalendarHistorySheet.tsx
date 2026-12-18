@@ -173,8 +173,8 @@ export function CalendarHistorySheet({
                       />
                     ) : undefined
                   }
-                  title={tx.description}
-                  subtitle={`${shortName(cat?.name) || 'Movimiento'} · ${acc?.name || 'Cuenta'}${tx.isApplied === false ? ' · Programado' : ''}`}
+                  title={shortName(tx.description)}
+                  subtitle={`${tx.recurringId || /\(Recurrente/i.test(tx.description) ? 'Recurrente' : shortName(cat?.name) || 'Movimiento'} · ${acc?.name || 'Cuenta'}${tx.isApplied === false ? ' · Programado' : ''}`}
                   amount={mask(formatMoney(tx.amount, currency))}
                   kind={tx.type}
                   onPress={() => {
