@@ -90,6 +90,7 @@ import {
   TransactionItem,
 } from '../../src/ui/blocks';
 import { GoalCard, PrivacyEye, usePrivacy } from '../../src/ui/features';
+import { useUndo } from '../../src/context/UndoContext';
 
 function getCategoryLucideIcon(catId: string, type: string): LucideIcon {
   switch (catId) {
@@ -165,6 +166,7 @@ export default function DashboardScreen() {
   const router = useRouter();
   const { c } = useUI();
   const { hidden, mask } = usePrivacy();
+  const { showUndo } = useUndo();
   const screenContentStyle = useScreenContainerStyle(S.section);
   const {
     loading,
@@ -1149,10 +1151,11 @@ export default function DashboardScreen() {
                 label="Eliminar"
                 icon={Trash2}
                 variant="danger"
-                onPress={() => {
+                onPress={async () => {
                   const idToDelete = editingTx.id;
                   setEditingTx(null);
-                  deleteTransaction(idToDelete);
+                  const undoFn = await deleteTransaction(idToDelete);
+                  if (undoFn) showUndo('Movimiento eliminado', undoFn);
                 }}
               />
               <Button

@@ -17,6 +17,7 @@ import {
 } from '@expo-google-fonts/space-grotesk';
 import { FinanceProvider, useFinance } from '../src/context/FinanceContext';
 import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
+import { UndoProvider } from '../src/context/UndoContext';
 import { PrivacyProvider, UnlockScreen } from '../src/ui/features';
 import { BottomSheet } from '../src/ui/blocks';
 import { Button, FormInput, FormRow, ListGroup } from '../src/ui/components';
@@ -136,10 +137,11 @@ function RootNavigation({ fontsReady }: { fontsReady: boolean }) {
 
   return (
     <PrivacyProvider initialHidden={privacyMode} onChange={setPrivacyMode}>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      </Stack>
+      <UndoProvider>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        </Stack>
 
       <Modal visible={isLocked} animationType="fade" statusBarTranslucent>
         <UnlockScreen
@@ -183,6 +185,7 @@ function RootNavigation({ fontsReady }: { fontsReady: boolean }) {
           ) : null}
         </BottomSheet>
       </Modal>
+      </UndoProvider>
     </PrivacyProvider>
   );
 }

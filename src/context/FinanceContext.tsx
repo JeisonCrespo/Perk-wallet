@@ -111,7 +111,7 @@ interface FinanceContextType {
   addSavingsGoal: (goal: Omit<SavingsGoal, 'id'>) => Promise<void>;
   updateSavingsGoal: (goalId: string, updates: Omit<SavingsGoal, 'id'>) => Promise<void>;
   updateSavingsGoalAmount: (goalId: string, deltaAmount: number) => Promise<void>;
-  deleteSavingsGoal: (goalId: string) => Promise<void>;
+  deleteSavingsGoal: (goalId: string) => Promise<(() => Promise<void>) | undefined>;
   // Préstamos y Deudas (Me deben / Yo debo)
   addLoanRecord: (loan: Omit<LoanRecord, 'id' | 'paidAmount' | 'isSettled'>) => Promise<void>;
   updateLoanRecord: (
@@ -131,7 +131,7 @@ interface FinanceContextType {
     }
   ) => Promise<void>;
   registerLoanPayment: (loanId: string, paymentAmount: number, fromAccountId?: string, fee?: number) => Promise<void>;
-  deleteLoanRecord: (loanId: string) => Promise<void>;
+  deleteLoanRecord: (loanId: string) => Promise<(() => Promise<void>) | undefined>;
   // Rastreador de Cuotas / Deudas (Affirm, Klarna, Afterpay, Tarjetas) + Bola de Nieve / Avalancha
   addInstallmentDebt: (debt: Omit<InstallmentDebt, 'id'>) => Promise<void>;
   updateInstallmentDebt: (
@@ -159,7 +159,7 @@ interface FinanceContextType {
     paymentAmount: number,
     fromAccountId?: string
   ) => Promise<void>;
-  deleteInstallmentDebt: (debtId: string) => Promise<void>;
+  deleteInstallmentDebt: (debtId: string) => Promise<(() => Promise<void>) | undefined>;
   // Transacciones y Transferencias (Incluye Gastos Hormiga)
   addTransaction: (tx: Omit<Transaction, 'id' | 'isFromPlaid'>) => Promise<void>;
   updateTransaction: (
@@ -180,7 +180,7 @@ interface FinanceContextType {
   ) => Promise<void>;
   importBankMovementsText: (rawText: string, defaultAccountId?: string) => Promise<number>;
   transferBetweenAccounts: (params: TransferParams) => Promise<void>;
-  deleteTransaction: (txId: string) => Promise<void>;
+  deleteTransaction: (txId: string) => Promise<(() => Promise<void>) | undefined>;
   // Recurrentes, Suscripciones Compartidas y Recordatorios en Android
   addRecurringItem: (item: Omit<RecurringItem, 'id' | 'active'>) => Promise<void>;
   updateRecurringItem: (
@@ -211,7 +211,7 @@ interface FinanceContextType {
   confirmRecurringItem: (recurringId: string, customAmount?: number, customFee?: number) => Promise<void>;
   postponeRecurringItem: (recurringId: string, daysToPostpone: number) => Promise<void>;
   skipRecurringCycle: (recurringId: string) => Promise<void>;
-  deleteRecurringItem: (recurringId: string) => Promise<void>;
+  deleteRecurringItem: (recurringId: string) => Promise<(() => Promise<void>) | undefined>;
   // Gráficas
   getCategoryBreakdown: (type: 'expense' | 'income', accountFilterId?: string, yearMonthFilter?: string) => CategoryBreakdown[];
   // Perfil de Usuario, Seguridad y Onboarding
@@ -1193,11 +1193,68 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     await refreshAll();
   };
 
+  const reinsertRawTransactions = async (db: any, rows: any[]) => {
+    for (const r of rows) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO transactions (
+          id, account_id, to_account_id, category_id, type, amount, fee, description, merchant_name, date, is_from_plaid, plaid_transaction_id, recurring_id, is_ant_expense, is_applied, remit_country, remit_rate
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          r.id,
+          r.account_id,
+          r.to_account_id ?? null,
+          r.category_id,
+          r.type,
+          r.amount,
+          r.fee ?? 0,
+          r.description,
+          r.merchant_name ?? null,
+          r.date,
+          r.is_from_plaid ?? 0,
+          r.plaid_transaction_id ?? null,
+          r.recurring_id ?? null,
+          r.is_ant_expense ?? 0,
+          r.is_applied ?? 1,
+          r.remit_country ?? null,
+          r.remit_rate ?? null,
+        ]
+      );
+    }
+  };
+
   const deleteSavingsGoal = async (goalId: string) => {
+    const target = savingsGoals.find((g) => g.id === goalId);
+    const contribSnapshot = goalContributions.filter((gc) => gc.goalId === goalId);
     const db = await getDb();
     await db.runAsync(`DELETE FROM goal_contributions WHERE goal_id = ?`, [goalId]);
     await db.runAsync(`DELETE FROM savings_goals WHERE id = ?`, [goalId]);
     await refreshAll();
+    if (!target) return undefined;
+    return async () => {
+      const restoreDb = await getDb();
+      const targetDate = target.targetDate ?? target.deadline ?? null;
+      await restoreDb.runAsync(
+        `INSERT OR REPLACE INTO savings_goals (id, title, target_amount, saved_amount, color, icon, deadline, target_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          target.id,
+          target.title,
+          target.targetAmount,
+          target.savedAmount,
+          target.color,
+          target.icon,
+          targetDate,
+          targetDate,
+        ]
+      );
+      for (const gc of contribSnapshot) {
+        await restoreDb.runAsync(
+          `INSERT OR REPLACE INTO goal_contributions (id, goal_id, amount, date) VALUES (?, ?, ?, ?)`,
+          [gc.id, gc.goalId, gc.amount, gc.date]
+        );
+      }
+      await refreshAll();
+    };
   };
 
   // --- PRÉSTAMOS Y DEUDAS (ME DEBEN / YO DEBO) ---
@@ -1354,7 +1411,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const deleteLoanRecord = async (loanId: string) => {
     const target = loans.find((l) => l.id === loanId);
     const db = await getDb();
+    let relatedRows: any[] = [];
     if (target) {
+      relatedRows = await db.getAllAsync<any>(
+        `SELECT * FROM transactions WHERE description LIKE ?`,
+        [`%${target.personName.trim()}%`]
+      );
       await db.runAsync(
         `DELETE FROM transactions WHERE description LIKE ? OR description LIKE ?`,
         [`%${target.personName.trim()}%`, `%${target.personName.trim()}%`]
@@ -1362,6 +1424,30 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     await db.runAsync(`DELETE FROM loans WHERE id = ?`, [loanId]);
     await refreshAll();
+    if (!target) return undefined;
+    return async () => {
+      const restoreDb = await getDb();
+      await restoreDb.runAsync(
+        `INSERT OR REPLACE INTO loans (id, person_name, direction, total_amount, paid_amount, fee, category, notes, date, due_date, is_settled, account_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          target.id,
+          target.personName,
+          target.direction,
+          target.totalAmount,
+          target.paidAmount,
+          target.fee ?? 0,
+          target.category ?? null,
+          target.notes ?? null,
+          target.date,
+          target.dueDate ?? null,
+          target.isSettled ? 1 : 0,
+          target.accountId ?? null,
+        ]
+      );
+      await reinsertRawTransactions(restoreDb, relatedRows);
+      await refreshAll();
+    };
   };
 
   // --- RASTREADOR DE DEUDAS / CUOTAS (AFFIRM, KLARNA, AFTERPAY, TARJETAS) ---
@@ -1487,7 +1573,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const deleteInstallmentDebt = async (debtId: string) => {
     const target = installmentDebts.find((d) => d.id === debtId);
     const db = await getDb();
+    let relatedRows: any[] = [];
     if (target) {
+      relatedRows = await db.getAllAsync<any>(
+        `SELECT * FROM transactions WHERE description LIKE ?`,
+        [`%${target.title.trim()}%`]
+      );
       await db.runAsync(
         `DELETE FROM transactions WHERE description LIKE ?`,
         [`%${target.title.trim()}%`]
@@ -1495,6 +1586,36 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     await db.runAsync(`DELETE FROM installment_debts WHERE id = ?`, [debtId]);
     await refreshAll();
+    if (!target) return undefined;
+    return async () => {
+      const restoreDb = await getDb();
+      await restoreDb.runAsync(
+        `INSERT OR REPLACE INTO installment_debts (
+          id, title, platform, total_amount, remaining_balance, minimum_payment, interest_rate,
+          due_dates, installments_total, installments_paid, color, icon, frequency, first_due_date, reminder_days, account_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          target.id,
+          target.title,
+          target.platform,
+          target.totalAmount,
+          target.remainingBalance,
+          target.minimumPayment,
+          target.interestRate,
+          target.dueDates,
+          target.installmentsTotal,
+          target.installmentsPaid,
+          target.color,
+          target.icon,
+          target.frequency ?? 'monthly',
+          target.firstDueDate ?? null,
+          target.reminderDaysBefore ?? 1,
+          target.accountId ?? null,
+        ]
+      );
+      await reinsertRawTransactions(restoreDb, relatedRows);
+      await refreshAll();
+    };
   };
 
   // --- TRANSACCIONES Y TRANSFERENCIAS ---
@@ -1774,13 +1895,28 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const deleteTransaction = async (txId: string) => {
     const db = await getDb();
     const target = transactions.find((t) => t.id === txId);
-    if (!target) return;
+    if (!target) return undefined;
 
+    const rawRows = await db.getAllAsync<any>('SELECT * FROM transactions WHERE id = ?', [txId]);
     if (target.isApplied !== false) {
       await revertTxBalanceEffect(db, target);
     }
     await db.runAsync('DELETE FROM transactions WHERE id = ?', [txId]);
     await refreshAll();
+    return async () => {
+      const restoreDb = await getDb();
+      await reinsertRawTransactions(restoreDb, rawRows);
+      if (target.isApplied !== false) {
+        await applyTxBalanceEffect(restoreDb, {
+          accountId: target.accountId,
+          toAccountId: target.toAccountId,
+          type: target.type,
+          amount: target.amount,
+          fee: target.fee,
+        });
+      }
+      await refreshAll();
+    };
   };
 
   const updateTransaction = async (
@@ -2085,9 +2221,40 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const deleteRecurringItem = async (recurringId: string) => {
+    const target = recurringItems.find((r) => r.id === recurringId);
     const db = await getDb();
     await db.runAsync('DELETE FROM recurring_items WHERE id = ?', [recurringId]);
     await refreshAll();
+    if (!target) return undefined;
+    return async () => {
+      const restoreDb = await getDb();
+      await restoreDb.runAsync(
+        `INSERT OR REPLACE INTO recurring_items (
+          id, title, amount, type, category_id, account_id, frequency, next_due_date, postponed_until, reminder_days, active, notes,
+          is_shared, shared_with_names, shared_people_count, my_share_amount, reimbursed_this_cycle
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          target.id,
+          target.title,
+          target.amount,
+          target.type,
+          target.categoryId,
+          target.accountId,
+          target.frequency,
+          target.nextDueDate,
+          target.postponedUntil ?? null,
+          target.reminderDaysBefore ?? 1,
+          target.active ? 1 : 0,
+          target.notes ?? null,
+          target.isShared ? 1 : 0,
+          target.sharedWithNames ?? null,
+          target.sharedPeopleCount ?? 1,
+          target.myShareAmount ?? 0,
+          target.reimbursedThisCycle ? 1 : 0,
+        ]
+      );
+      await refreshAll();
+    };
   };
 
   const resetToZero = async () => {

@@ -9,6 +9,8 @@ import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CreditCard, Layers, PieChart, SlidersVertical, Wallet, type LucideIcon } from 'lucide-react-native';
 import { R, SIZE, T, useUI } from '../../src/ui/theme';
+import { Snackbar } from '../../src/ui/features';
+import { useUndo } from '../../src/context/UndoContext';
 
 function TabIcon({ Icon, focused, color }: { Icon: LucideIcon; focused: boolean; color: string }) {
   const { c } = useUI();
@@ -47,9 +49,11 @@ const TABS: { name: string; title: string; Icon: LucideIcon }[] = [
 export default function TabsLayout() {
   const { c } = useUI();
   const insets = useSafeAreaInsets();
+  const { visible, message, triggerUndo } = useUndo();
 
   return (
-    <Tabs
+    <View style={{ flex: 1 }}>
+      <Tabs
       backBehavior="history"
       screenOptions={{
         headerShown: false,
@@ -83,6 +87,18 @@ export default function TabsLayout() {
           }}
         />
       ))}
-    </Tabs>
+      </Tabs>
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: SIZE.tabBar + insets.bottom,
+        }}
+      >
+        <Snackbar visible={visible} message={message} onAction={triggerUndo} />
+      </View>
+    </View>
   );
 }

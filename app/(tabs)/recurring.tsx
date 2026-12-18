@@ -68,6 +68,7 @@ import {
 } from '../../src/ui/components';
 import { BottomSheet, FormLabel, InstallmentCard } from '../../src/ui/blocks';
 import { GoalCard, usePrivacy } from '../../src/ui/features';
+import { useUndo } from '../../src/context/UndoContext';
 import { computeGoalMetrics } from '../../src/utils/goalMetrics';
 
 type ControlSubTab = 'recurring' | 'debts' | 'loans' | 'goals';
@@ -116,6 +117,7 @@ export const calculateProjectedDates = (
 export default function ControlScreen() {
   const { c } = useUI();
   const { mask } = usePrivacy();
+  const { showUndo } = useUndo();
   const {
     recurringItems,
     accounts,
@@ -1033,7 +1035,10 @@ export default function ControlScreen() {
                           icon={Trash2}
                           label="Eliminar préstamo"
                           variant="alt"
-                          onPress={() => deleteLoanRecord(loan.id)}
+                          onPress={async () => {
+                            const undoFn = await deleteLoanRecord(loan.id);
+                            if (undoFn) showUndo('Préstamo eliminado', undoFn);
+                          }}
                         />
                       </Row>
                     </Card>
@@ -1149,9 +1154,11 @@ export default function ControlScreen() {
             left={<IconTile icon={Trash2} tone="danger" />}
             title="Eliminar recurrente"
             danger
-            onPress={() => {
-              deleteRecurringItem(moreRecurring.id);
+            onPress={async () => {
+              const recId = moreRecurring.id;
               setMoreRecurring(null);
+              const undoFn = await deleteRecurringItem(recId);
+              if (undoFn) showUndo('Recurrente eliminado', undoFn);
             }}
           />
         </BottomSheet>
@@ -1190,9 +1197,11 @@ export default function ControlScreen() {
             left={<IconTile icon={Trash2} tone="danger" />}
             title="Eliminar plan"
             danger
-            onPress={() => {
-              deleteInstallmentDebt(selectedDebtMenu.id);
+            onPress={async () => {
+              const debtId = selectedDebtMenu.id;
               setSelectedDebtMenu(null);
+              const undoFn = await deleteInstallmentDebt(debtId);
+              if (undoFn) showUndo('Cuota eliminada', undoFn);
             }}
           />
         </BottomSheet>
@@ -1824,10 +1833,11 @@ export default function ControlScreen() {
             left={<IconTile icon={Trash2} tone="danger" />}
             title="Eliminar meta"
             danger
-            onPress={() => {
+            onPress={async () => {
               const gid = selectedGoalMenu.id;
               setSelectedGoalMenu(null);
-              deleteSavingsGoal(gid);
+              const undoFn = await deleteSavingsGoal(gid);
+              if (undoFn) showUndo('Meta eliminada', undoFn);
             }}
           />
         </BottomSheet>
