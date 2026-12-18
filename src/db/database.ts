@@ -30,6 +30,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'cat-shopping', name: 'Compras / Amazon', type: 'expense', color: '#FF9900', icon: 'logo-amazon', isCustom: false },
   { id: 'cat-ant', name: 'Gastos Hormiga (Café, Snacks)', type: 'expense', color: '#F97316', icon: 'cafe-outline', isCustom: false },
   { id: 'cat-fees', name: 'Comisiones Bancarias / ATM', type: 'expense', color: '#94A3B8', icon: 'card-outline', isCustom: false },
+  { id: 'cat-remittance', name: 'Envíos a familia', type: 'expense', color: '#8B5CF6', icon: 'send-outline', isCustom: false },
   // Categorías de Ingresos
   { id: 'cat-salary', name: 'Nómina / Paycheck', type: 'income', color: '#22C55E', icon: 'cash-outline', isCustom: false },
   { id: 'cat-freelance', name: 'Freelance / Negocio', type: 'income', color: '#14B8A6', icon: 'briefcase-outline', isCustom: false },
@@ -152,6 +153,8 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       recurring_id TEXT,
       is_ant_expense INTEGER NOT NULL DEFAULT 0,
       is_applied INTEGER NOT NULL DEFAULT 1,
+      remit_country TEXT,
+      remit_rate REAL,
       FOREIGN KEY (account_id) REFERENCES accounts (id),
       FOREIGN KEY (category_id) REFERENCES categories (id)
     );
@@ -230,6 +233,13 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_goal_contributions_date ON goal_contributions(date);
     `);
     await db.execAsync('PRAGMA user_version = 2;');
+  }
+
+  if (currentVersion < 3) {
+    try { await db.execAsync(`ALTER TABLE transactions ADD COLUMN remit_country TEXT;`); } catch {}
+    try { await db.execAsync(`ALTER TABLE transactions ADD COLUMN remit_rate REAL;`); } catch {}
+    await seedDefaultCategoriesOnly(db);
+    await db.execAsync('PRAGMA user_version = 3;');
   }
 
   const initializedFlag = await db.getFirstAsync<{ value: string }>(

@@ -13,6 +13,7 @@ import {
   Calendar,
   Car,
   Check,
+  ChevronDown,
   Clock,
   Coffee,
   CreditCard,
@@ -22,6 +23,7 @@ import {
   Home,
   HeartPulse,
   Plus,
+  Send,
   ShoppingBag,
   ShoppingCart,
   Sparkles,
@@ -73,6 +75,7 @@ import {
   Stack,
   StatRow,
   StatTile,
+  Strong,
   Toggle,
   useScreenContainerStyle,
 } from '../../src/ui/components';
@@ -109,6 +112,8 @@ function getCategoryLucideIcon(catId: string, type: string): LucideIcon {
       return Coffee;
     case 'cat-fees':
       return CreditCard;
+    case 'cat-remittance':
+      return Send;
     case 'cat-salary':
     case 'cat-freelance':
       return Wallet;
@@ -138,6 +143,22 @@ const ANT_PRESETS = [
 ];
 
 const ANT_QUICK_AMOUNTS = ['2.50', '5.00', '7.50', '10.00', '15.00'];
+
+const REMIT_COUNTRIES = [
+  { country: 'Colombia', currency: 'COP' },
+  { country: 'México', currency: 'MXN' },
+  { country: 'República Dominicana', currency: 'DOP' },
+  { country: 'Venezuela', currency: 'VES' },
+  { country: 'Ecuador', currency: 'USD' },
+  { country: 'Perú', currency: 'PEN' },
+  { country: 'Guatemala', currency: 'GTQ' },
+  { country: 'Honduras', currency: 'HNL' },
+  { country: 'El Salvador', currency: 'USD' },
+  { country: 'Nicaragua', currency: 'NIO' },
+  { country: 'Argentina', currency: 'ARS' },
+  { country: 'Chile', currency: 'CLP' },
+  { country: 'España', currency: 'EUR' },
+];
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -234,11 +255,16 @@ export default function DashboardScreen() {
   const [editTxToAccId, setEditTxToAccId] = useState('');
   const [editTxCatId, setEditTxCatId] = useState('');
   const [editTxIsAnt, setEditTxIsAnt] = useState(false);
+  const [editTxRemitCountry, setEditTxRemitCountry] = useState('Colombia');
+  const [editTxRemitRate, setEditTxRemitRate] = useState('');
 
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [toAccountId, setToAccountId] = useState<string>('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
   const [isAntExpense, setIsAntExpense] = useState(false);
+  const [remitCountry, setRemitCountry] = useState('Colombia');
+  const [remitRate, setRemitRate] = useState('');
+  const [showRemitCountryPicker, setShowRemitCountryPicker] = useState(false);
   const [showAddDatePicker, setShowAddDatePicker] = useState(false);
   const [showMoreCats, setShowMoreCats] = useState(false);
 
@@ -411,6 +437,9 @@ export default function DashboardScreen() {
     setDescription('');
     setTxDate(today);
     setIsAntExpense(false);
+    setRemitCountry('Colombia');
+    setRemitRate('');
+    setShowRemitCountryPicker(false);
     setShowMoreCats(false);
     setShowAddModal(true);
   };
@@ -427,6 +456,8 @@ export default function DashboardScreen() {
       setEditTxToAccId(tx.toAccountId || accounts[1]?.id || accounts[0]?.id || '');
       setEditTxCatId(tx.categoryId);
       setEditTxIsAnt(Boolean(tx.isAntExpense || tx.categoryId === 'cat-ant'));
+      setEditTxRemitCountry(tx.remitCountry || 'Colombia');
+      setEditTxRemitRate(tx.remitRate ? String(tx.remitRate) : '');
     },
     [accounts]
   );
@@ -473,6 +504,9 @@ export default function DashboardScreen() {
         return;
       }
 
+      const isRemittance = txType === 'expense' && finalCatId === 'cat-remittance';
+      const parsedRate = parseFloat(remitRate.replace(',', '.')) || 0;
+
       await addTransaction({
         accountId: selectedAccountId,
         categoryId: finalCatId,
@@ -480,9 +514,16 @@ export default function DashboardScreen() {
         amount: parsedAmount,
         fee: parsedFee,
         description:
-          description.trim() || (txType === 'expense' ? 'Gasto manual' : 'Ingreso manual'),
+          description.trim() ||
+          (isRemittance
+            ? `Envío a ${remitCountry}`
+            : txType === 'expense'
+            ? 'Gasto manual'
+            : 'Ingreso manual'),
         date: txDate || today,
         isAntExpense: txType === 'expense' ? isAntExpense || finalCatId === 'cat-ant' : false,
+        remitCountry: isRemittance ? remitCountry : undefined,
+        remitRate: isRemittance && parsedRate > 0 ? parsedRate : undefined,
       });
       setShowAddModal(false);
     } catch (err: any) {
@@ -504,7 +545,26 @@ export default function DashboardScreen() {
     () => categories.filter((cat) => cat.type === (txType === 'income' ? 'income' : 'expense')),
     [categories, txType]
   );
-  const topThreeCats = formCats.slice(0, 3);
+  const topThreeCats = useMemo(() => {
+    if (txType !== 'expense') return formCats.slice(0, 3);
+    const preferredIds = ['cat-dining', 'cat-groceries', 'cat-remittance'];
+    const picked: typeof formCats = [];
+    for (const pid of preferredIds) {
+      const found = formCats.find((cItem) => cItem.id === pid);
+      if (found) picked.push(found);
+    }
+    for (const cItem of formCats) {
+      if (picked.length >= 3) break;
+      if (!picked.some((p) => p.id === cItem.id)) picked.push(cItem);
+    }
+    return picked.slice(0, 3);
+  }, [formCats, txType]);
+  const isRemittanceForm = txType === 'expense' && selectedCategoryId === 'cat-remittance';
+  const remitDestCur =
+    REMIT_COUNTRIES.find((rc) => rc.country === remitCountry)?.currency || 'COP';
+  const remitParsedAmt = parseFloat(amount.replace(',', '.')) || 0;
+  const remitParsedFee = parseFloat(fee.replace(',', '.')) || 0;
+  const remitParsedRate = parseFloat(remitRate.replace(',', '.')) || 0;
   const selectedAccountObj = accountMap.get(selectedAccountId);
   const selectedToAccountObj = accountMap.get(toAccountId);
 
@@ -533,7 +593,7 @@ export default function DashboardScreen() {
           const isLast = index === section.data.length - 1;
           const subText = isTransfer
             ? `${acc?.name || 'Origen'} → ${destAcc?.name || 'Destino'}`
-            : `${tx.isAntExpense ? 'Hormiga' : cat?.name || 'General'} · ${acc?.name || acc?.institution || ''}${tx.isApplied === false ? ' · Programado' : ''}`;
+            : `${tx.remitCountry ? `Envío · ${tx.remitCountry}` : tx.isAntExpense ? 'Hormiga' : cat?.name || 'General'} · ${acc?.name || acc?.institution || ''}${tx.isApplied === false ? ' · Programado' : ''}`;
 
           return (
             <DayGroupItemCard last={isLast}>
@@ -776,6 +836,8 @@ export default function DashboardScreen() {
                   ? 'Guardar ingreso'
                   : txType === 'transfer'
                   ? 'Guardar transferencia'
+                  : isRemittanceForm
+                  ? 'Guardar envío'
                   : 'Guardar gasto'
               }
               onPress={handleSaveTransaction}
@@ -814,14 +876,16 @@ export default function DashboardScreen() {
                 onChangeText={setAmount}
               />
             </FormRow>
-            <FormRow label="Comisión">
-              <FormInput
-                placeholder="0.00 (Opcional)"
-                keyboardType="decimal-pad"
-                value={fee}
-                onChangeText={setFee}
-              />
-            </FormRow>
+            {!isRemittanceForm ? (
+              <FormRow label="Comisión">
+                <FormInput
+                  placeholder="0.00 (Opcional)"
+                  keyboardType="decimal-pad"
+                  value={fee}
+                  onChangeText={setFee}
+                />
+              </FormRow>
+            ) : null}
           </ListGroup>
 
           {txType !== 'transfer' ? (
@@ -832,7 +896,7 @@ export default function DashboardScreen() {
                   <CategoryOption
                     key={cat.id}
                     icon={getCategoryLucideIcon(cat.id, cat.type)}
-                    label={cat.name.split('/')[0].trim()}
+                    label={cat.id === 'cat-remittance' ? 'Envíos' : cat.name.split('/')[0].trim()}
                     selected={selectedCategoryId === cat.id}
                     onPress={() => setSelectedCategoryId(cat.id)}
                   />
@@ -856,6 +920,51 @@ export default function DashboardScreen() {
                 />
               ) : null}
             </Stack>
+          ) : null}
+
+          {isRemittanceForm ? (
+            <>
+              <ListGroup>
+                <FormRow label="País">
+                  <Pressable
+                    onPress={() => setShowRemitCountryPicker(true)}
+                    accessibilityRole="button"
+                    style={{ flexDirection: 'row', alignItems: 'center' }}
+                  >
+                    <Text style={[T.rowTitle, { flex: 1, color: c.text }]}>{remitCountry}</Text>
+                    <ChevronDown size={18} color={c.textMuted} />
+                  </Pressable>
+                </FormRow>
+                <FormRow label="Comisión">
+                  <FormInput
+                    placeholder="$0.00"
+                    keyboardType="decimal-pad"
+                    value={fee}
+                    onChangeText={setFee}
+                  />
+                </FormRow>
+                <FormRow label="Cambio">
+                  <FormInput
+                    placeholder={`1 ${cur} = ? ${remitDestCur}`}
+                    keyboardType="decimal-pad"
+                    value={remitRate}
+                    onChangeText={setRemitRate}
+                  />
+                </FormRow>
+              </ListGroup>
+              <Text style={[T.caption, { color: c.textSecondary, textAlign: 'center' }]}>
+                Llegan{' '}
+                <Strong num>
+                  {mask(
+                    remitParsedRate > 0 && remitParsedAmt > 0
+                      ? `${Math.round(remitParsedAmt * remitParsedRate).toLocaleString('en-US')} ${remitDestCur}`
+                      : `— ${remitDestCur}`
+                  )}
+                </Strong>
+                {' · '}costo total{' '}
+                <Strong num>{mask(formatMoney(remitParsedAmt + remitParsedFee, cur))}</Strong>
+              </Text>
+            </>
           ) : null}
 
           <ListGroup>
@@ -956,6 +1065,31 @@ export default function DashboardScreen() {
             onSelectDate={setTxDate}
             title="Fecha del movimiento"
           />
+
+          {showRemitCountryPicker ? (
+            <BottomSheet
+              visible={showRemitCountryPicker}
+              title="País de destino"
+              onClose={() => setShowRemitCountryPicker(false)}
+            >
+              {REMIT_COUNTRIES.map((rc) => {
+                const isSel = rc.country === remitCountry;
+                return (
+                  <OptionRow
+                    key={rc.country}
+                    title={rc.country}
+                    subtitle={`Moneda local: ${rc.currency}`}
+                    selected={isSel}
+                    right={isSel ? <Check size={18} color={c.primary} /> : undefined}
+                    onPress={() => {
+                      setRemitCountry(rc.country);
+                      setShowRemitCountryPicker(false);
+                    }}
+                  />
+                );
+              })}
+            </BottomSheet>
+          ) : null}
         </BottomSheet>
       ) : null}
 
@@ -998,6 +1132,14 @@ export default function DashboardScreen() {
                     date: editTxDate.trim() || editingTx.date,
                     isAntExpense:
                       editTxType === 'expense' ? editTxIsAnt || editTxCatId === 'cat-ant' : false,
+                    remitCountry:
+                      editTxType === 'expense' && editTxCatId === 'cat-remittance'
+                        ? editTxRemitCountry.trim() || undefined
+                        : undefined,
+                    remitRate:
+                      editTxType === 'expense' && editTxCatId === 'cat-remittance'
+                        ? parseFloat(editTxRemitRate.replace(',', '.')) || undefined
+                        : undefined,
                   });
                   setEditingTx(null);
                 }}
@@ -1075,6 +1217,25 @@ export default function DashboardScreen() {
                 selectedId={editTxCatId}
                 onSelect={setEditTxCatId}
               />
+              {editTxType === 'expense' && editTxCatId === 'cat-remittance' ? (
+                <ListGroup>
+                  <FormRow label="País">
+                    <FormInput
+                      placeholder="Colombia"
+                      value={editTxRemitCountry}
+                      onChangeText={setEditTxRemitCountry}
+                    />
+                  </FormRow>
+                  <FormRow label="Cambio">
+                    <FormInput
+                      placeholder="Tasa de cambio"
+                      keyboardType="decimal-pad"
+                      value={editTxRemitRate}
+                      onChangeText={setEditTxRemitRate}
+                    />
+                  </FormRow>
+                </ListGroup>
+              ) : null}
               {editTxType === 'expense' ? (
                 <ListGroup>
                   <SettingRow

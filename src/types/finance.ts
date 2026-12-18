@@ -138,6 +138,8 @@ export interface Transaction {
   recurringId?: string;
   isAntExpense?: boolean; // 🐜 Gasto Hormiga (café, snack, antojo, compra impulsiva)
   isApplied?: boolean; // false si es fecha futura y aún no se ha aplicado al saldo
+  remitCountry?: string; // País destino si es envío a familia
+  remitRate?: number; // Tasa de cambio aplicada (1 moneda origen = X destino)
 }
 
 export interface RecurringItem {

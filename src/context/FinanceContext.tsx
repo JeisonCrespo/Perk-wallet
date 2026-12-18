@@ -173,6 +173,8 @@ interface FinanceContextType {
       description: string;
       date: string;
       isAntExpense?: boolean;
+      remitCountry?: string;
+      remitRate?: number;
     }
   ) => Promise<void>;
   importBankMovementsText: (rawText: string, defaultAccountId?: string) => Promise<number>;
@@ -548,6 +550,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           recurringId: t.recurring_id ?? undefined,
           isAntExpense: Boolean(t.is_ant_expense),
           isApplied: t.is_applied !== undefined ? Boolean(t.is_applied) : true,
+          remitCountry: t.remit_country ?? undefined,
+          remitRate:
+            t.remit_rate !== null && t.remit_rate !== undefined
+              ? Number(t.remit_rate)
+              : undefined,
         }))
       );
 
@@ -1503,8 +1510,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     await db.runAsync(
       `INSERT INTO transactions (
-        id, account_id, to_account_id, category_id, type, amount, fee, description, merchant_name, date, is_from_plaid, recurring_id, is_ant_expense, is_applied
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+        id, account_id, to_account_id, category_id, type, amount, fee, description, merchant_name, date, is_from_plaid, recurring_id, is_ant_expense, is_applied, remit_country, remit_rate
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
       [
         id,
         tx.accountId,
@@ -1519,6 +1526,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         tx.recurringId ?? null,
         tx.isAntExpense || tx.categoryId === 'cat-ant' ? 1 : 0,
         shouldApplyNow ? 1 : 0,
+        tx.remitCountry ?? null,
+        tx.remitRate && tx.remitRate > 0 ? tx.remitRate : null,
       ]
     );
 
@@ -1559,6 +1568,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       recurringId: tx.recurringId,
       isAntExpense: Boolean(tx.isAntExpense || tx.categoryId === 'cat-ant'),
       isApplied: shouldApplyNow,
+      remitCountry: tx.remitCountry,
+      remitRate: tx.remitRate && tx.remitRate > 0 ? tx.remitRate : undefined,
     };
 
     setTransactions((prev) => [newTx, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
@@ -1759,6 +1770,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       description: string;
       date: string;
       isAntExpense?: boolean;
+      remitCountry?: string;
+      remitRate?: number;
     }
   ) => {
     const db = await getDb();
@@ -1782,7 +1795,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     await db.runAsync(
       `UPDATE transactions
-       SET account_id = ?, to_account_id = ?, category_id = ?, type = ?, amount = ?, fee = ?, description = ?, merchant_name = ?, date = ?, is_ant_expense = ?, is_applied = ?
+       SET account_id = ?, to_account_id = ?, category_id = ?, type = ?, amount = ?, fee = ?, description = ?, merchant_name = ?, date = ?, is_ant_expense = ?, is_applied = ?, remit_country = ?, remit_rate = ?
        WHERE id = ?`,
       [
         updated.accountId,
@@ -1796,6 +1809,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         finalDate,
         isAnt ? 1 : 0,
         shouldApplyNow ? 1 : 0,
+        updated.categoryId === 'cat-remittance' ? updated.remitCountry ?? null : null,
+        updated.categoryId === 'cat-remittance' && updated.remitRate && updated.remitRate > 0
+          ? updated.remitRate
+          : null,
         txId,
       ]
     );
@@ -2106,6 +2123,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         [c.id, c.name, c.type, c.color, c.icon, c.isCustom ? 1 : 0]
       );
     }
+    await seedDefaultCategoriesOnly(db);
 
     for (const a of parsed.accounts) {
       await db.runAsync(
@@ -2139,8 +2157,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     for (const t of parsed.transactions || []) {
       await db.runAsync(
         `INSERT INTO transactions (
-          id, account_id, to_account_id, category_id, type, amount, fee, description, merchant_name, date, is_from_plaid, plaid_transaction_id, recurring_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          id, account_id, to_account_id, category_id, type, amount, fee, description, merchant_name, date, is_from_plaid, plaid_transaction_id, recurring_id, remit_country, remit_rate
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           t.id,
           t.accountId,
@@ -2155,6 +2173,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           t.isFromPlaid ? 1 : 0,
           t.plaidTransactionId ?? null,
           t.recurringId ?? null,
+          t.remitCountry ?? null,
+          t.remitRate ?? null,
         ]
       );
     }

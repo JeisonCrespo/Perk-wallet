@@ -48,7 +48,7 @@ import {
   useDonutColors,
 } from '../../src/ui/blocks';
 import { Ionicons } from '@expo/vector-icons';
-import { usePrivacy } from '../../src/ui/features';
+import { RemittanceCard, usePrivacy } from '../../src/ui/features';
 
 const MONTH_NAMES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -325,6 +325,7 @@ export default function AnalyticsAndBudgetsScreen() {
 
   const [addingSpendBudgetId, setAddingSpendBudgetId] = useState<string | null>(null);
   const [manualSpendInput, setManualSpendInput] = useState('');
+  const [showRemittanceDetailSheet, setShowRemittanceDetailSheet] = useState(false);
 
   const currentMonthPrefix = today.slice(0, 7);
   const antTransactionsThisMonth = transactions.filter(
@@ -350,6 +351,35 @@ export default function AnalyticsAndBudgetsScreen() {
     () => adjustedTxs.reduce((s, t) => s + t.amount, 0),
     [adjustedTxs]
   );
+
+  const targetYear = selectedMonth === 'all' ? today.slice(0, 4) : selectedMonth.slice(0, 4);
+  const remittanceYearStats = useMemo(() => {
+    const list = transactions
+      .filter((t) => {
+        if (t.type !== 'expense' || t.categoryId !== 'cat-remittance') return false;
+        if (!t.date || !t.date.startsWith(targetYear)) return false;
+        if (selectedAccountId === 'all') return balanceAccountIds.has(t.accountId);
+        return t.accountId === selectedAccountId;
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    const total = list.reduce((s, t) => s + t.amount, 0);
+    const fees = list.reduce((s, t) => s + (t.fee || 0), 0);
+    const latest = list[0];
+    let last: { country: string; date: string; amount: string } | undefined;
+    if (latest) {
+      const d = new Date(`${latest.date}T00:00:00`);
+      const shortDate = isNaN(d.getTime())
+        ? latest.date
+        : d.toLocaleDateString('es-US', { day: 'numeric', month: 'short' }).replace('.', '');
+      last = {
+        country: latest.remitCountry || latest.description || 'Envío',
+        date: shortDate,
+        amount: mask(formatMoney(latest.amount, cur)),
+      };
+    }
+    return { list, total, fees, count: list.length, last };
+  }, [transactions, targetYear, selectedAccountId, balanceAccountIds, cur, mask]);
 
   const handleSaveNewBudget = async () => {
     const parsedLimit = parseFloat(budgetLimit);
@@ -494,6 +524,18 @@ export default function AnalyticsAndBudgetsScreen() {
                 </Card>
               </Section>
             ) : null}
+
+            <RemittanceCard
+              total={mask(formatMoney(remittanceYearStats.total, cur))}
+              fees={mask(formatMoney(remittanceYearStats.fees, cur))}
+              count={remittanceYearStats.count}
+              last={remittanceYearStats.last}
+              onPress={() => {
+                if (remittanceYearStats.count > 0) {
+                  setShowRemittanceDetailSheet(true);
+                }
+              }}
+            />
 
             {adjustedTxs.length > 0 ? (
               <Section header={<Overline>Gastos modificados</Overline>}>
@@ -774,6 +816,38 @@ export default function AnalyticsAndBudgetsScreen() {
           setShowMonthSummary(false);
         }}
       />
+
+      {/* Hoja inferior: Detalle anual de envíos a familia */}
+      {showRemittanceDetailSheet ? (
+        <BottomSheet
+          visible={showRemittanceDetailSheet}
+          title={`Envíos a familia (${targetYear})`}
+          onClose={() => setShowRemittanceDetailSheet(false)}
+        >
+          <StatRow>
+            <StatTile label="Enviado" value={mask(formatMoney(remittanceYearStats.total, cur))} />
+            <StatTile
+              label="Comisiones"
+              value={mask(formatMoney(remittanceYearStats.fees, cur))}
+              valueColor={c.danger}
+            />
+          </StatRow>
+          <ListGroup>
+            {remittanceYearStats.list.map((rtx) => {
+              const rateText = rtx.remitRate ? ` · Cambio ${rtx.remitRate}` : '';
+              const feeText = rtx.fee && rtx.fee > 0 ? ` · Com. ${mask(formatMoney(rtx.fee, cur))}` : '';
+              return (
+                <ListRow
+                  key={rtx.id}
+                  title={rtx.remitCountry || rtx.description}
+                  subtitle={`${rtx.date}${feeText}${rateText}`}
+                  right={<Amount formatted={mask(formatMoney(rtx.amount, cur))} kind="expense" />}
+                />
+              );
+            })}
+          </ListGroup>
+        </BottomSheet>
+      ) : null}
     </>
   );
 }
