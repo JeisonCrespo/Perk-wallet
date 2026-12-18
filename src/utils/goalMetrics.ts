@@ -1,4 +1,4 @@
-import { formatMoney } from '../constants/currencies';
+import { formatMoneyWhole } from './formatters';
 import { GoalContribution, SavingsGoal } from '../types/finance';
 
 export interface GoalDisplayMetrics {
@@ -72,7 +72,7 @@ export function computeGoalMetrics(
   const msLeft = targetMs - todayMs;
   const weeksRemaining = Math.max(1, msLeft / (7 * 86400_000));
   const remaining = Math.max(0, goal.targetAmount - goal.savedAmount);
-  const perWeek = mask(formatMoney(remaining / weeksRemaining, currency));
+  const perWeek = mask(formatMoneyWhole(remaining / weeksRemaining, currency));
 
   let status: 'on_track' | 'behind' = 'on_track';
   if (targetMs <= todayMs) {

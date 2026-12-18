@@ -5,6 +5,7 @@ import { BottomSheet, TransactionItem } from '../ui/blocks';
 import { Card, Chip, Divider, EmptyStateCard, IconTile, MonthStepper, Row } from '../ui/components';
 import { BankAccount, Category, Transaction } from '../types/finance';
 import { formatMoney } from '../constants/currencies';
+import { shortName } from '../utils/formatters';
 import { ArrowLeftRight, Calendar } from 'lucide-react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { usePrivacy } from '../ui/features';
@@ -173,7 +174,7 @@ export function CalendarHistorySheet({
                     ) : undefined
                   }
                   title={tx.description}
-                  subtitle={`${cat?.name || 'Movimiento'} · ${acc?.name || 'Cuenta'}${tx.isApplied === false ? ' · Programado' : ''}`}
+                  subtitle={`${shortName(cat?.name) || 'Movimiento'} · ${acc?.name || 'Cuenta'}${tx.isApplied === false ? ' · Programado' : ''}`}
                   amount={mask(formatMoney(tx.amount, currency))}
                   kind={tx.type}
                   onPress={() => {

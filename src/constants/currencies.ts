@@ -60,6 +60,6 @@ export function formatMoney(
     minimumFractionDigits: useZeroDecimals ? 0 : 2,
     maximumFractionDigits: 2,
   });
-  return amount < 0 ? `-${prefix}${formatted}` : `${prefix}${formatted}`;
+  return amount < 0 ? `−${prefix}${formatted}` : `${prefix}${formatted}`;
 }
 

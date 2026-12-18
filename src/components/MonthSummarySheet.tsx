@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Receipt } from 'lucide-react-native';
 import { useFinance } from '../context/FinanceContext';
-import { formatMoney } from '../constants/currencies';
+import { formatMoneyWhole, shortName, signed } from '../utils/formatters';
 import { SmartIcon } from './BrandIcon';
 import { BottomSheet } from '../ui/blocks';
 import { Button, IconTile } from '../ui/components';
@@ -91,14 +91,14 @@ export function MonthSummarySheet({
         if (catId === 'fee-auto') {
           return {
             label: 'Comisiones',
-            amount: mask(formatMoney(total, cur)),
+            amount: mask(formatMoneyWhole(total, cur)),
             tile: <IconTile icon={Receipt} tone="danger" />,
           };
         }
         const cat = categoryMap.get(catId);
         return {
-          label: (cat?.name || 'General').split('/')[0].trim(),
-          amount: mask(formatMoney(total, cur)),
+          label: shortName(cat?.name || 'General').split('/')[0].trim(),
+          amount: mask(formatMoneyWhole(total, cur)),
           tile: <SmartIcon iconName={cat?.icon} color={cat?.color} />,
         };
       });
@@ -140,19 +140,19 @@ export function MonthSummarySheet({
         if (!g) return null;
         return {
           title: g.title,
-          added: mask(formatMoney(added, cur)),
+          added: mask(formatMoneyWhole(added, cur)),
         };
       })
       .filter((x): x is { title: string; added: string } => x !== null);
 
     return {
-      income: mask(formatMoney(income, cur)),
-      expense: mask(formatMoney(expense, cur)),
-      net: mask(`${net >= 0 ? '+' : '−'}${formatMoney(Math.abs(net), cur)}`),
+      income: mask(formatMoneyWhole(income, cur)),
+      expense: mask(formatMoneyWhole(expense, cur)),
+      net: mask(signed(net, formatMoneyWhole(Math.abs(net), cur))),
       netPositive: net >= 0,
       topCategories,
       ant: {
-        total: mask(formatMoney(antTotal, cur)),
+        total: mask(formatMoneyWhole(antTotal, cur)),
         changePct,
       },
       goals: goals.length > 0 ? goals : undefined,

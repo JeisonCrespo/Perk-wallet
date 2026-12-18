@@ -5,6 +5,7 @@ import { BankAccount, Category, Transaction } from '../types/finance';
 import { SmartIcon } from './BrandIcon';
 import { ThemeColors, FONTS, MONEY_TEXT_STYLE } from '../context/ThemeContext';
 import { formatMoney } from '../constants/currencies';
+import { shortName } from '../utils/formatters';
 import { usePrivacy } from '../ui/features';
 
 interface TransactionRowProps {
@@ -68,7 +69,7 @@ export const TransactionRow = React.memo<TransactionRowProps>(
           >
             {isTransfer
               ? `${account?.name || 'Origen'} → ${destAccount?.name || 'Destino'}`
-              : `${category?.name || 'General'} • ${account?.institution || account?.name || ''}`}
+              : `${shortName(category?.name) || 'General'} • ${account?.institution || account?.name || ''}`}
           </Text>
 
           {tx.fee !== undefined && tx.fee > 0 && (
@@ -77,7 +78,7 @@ export const TransactionRow = React.memo<TransactionRowProps>(
               numberOfLines={1}
               ellipsizeMode="tail"
             >
-              Incluye comisión bancaria: {mask(`-${formatMoney(tx.fee, currency)}`)}
+              Incluye comisión bancaria: {mask(`−${formatMoney(tx.fee, currency)}`)}
             </Text>
           )}
         </View>
@@ -99,7 +100,7 @@ export const TransactionRow = React.memo<TransactionRowProps>(
             numberOfLines={1}
             adjustsFontSizeToFit
           >
-            {mask(`${tx.type === 'income' ? '+' : tx.type === 'transfer' ? '⇄ ' : '-'}${formatMoney(tx.amount, currency)}`)}
+            {mask(`${tx.type === 'income' ? '+' : tx.type === 'transfer' ? '⇄ ' : '−'}${formatMoney(tx.amount, currency)}`)}
           </Text>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>

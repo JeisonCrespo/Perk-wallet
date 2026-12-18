@@ -46,6 +46,7 @@ import { CalendarHistorySheet } from '../../src/components/CalendarHistorySheet'
 import { MonthSummarySheet, getPreviousYearMonth } from '../../src/components/MonthSummarySheet';
 import { computeGoalMetrics } from '../../src/utils/goalMetrics';
 import { formatMoney, POPULAR_CURRENCIES } from '../../src/constants/currencies';
+import { formatMoneyWhole, shortName, signed } from '../../src/utils/formatters';
 import { S, T, useUI } from '../../src/ui/theme';
 import {
   Avatar,
@@ -90,7 +91,7 @@ import {
   RunwayCard,
   TransactionItem,
 } from '../../src/ui/blocks';
-import { ActionList, GoalCard, PrivacyEye, usePrivacy } from '../../src/ui/features';
+import { ActionList, EmptyState, GoalCard, PrivacyEye, usePrivacy } from '../../src/ui/features';
 import { useUndo } from '../../src/context/UndoContext';
 import { hapticSuccess } from '../../src/utils/haptics';
 
@@ -605,7 +606,7 @@ export default function DashboardScreen() {
           const isLast = index === section.data.length - 1;
           const subText = isTransfer
             ? `${acc?.name || 'Origen'} → ${destAcc?.name || 'Destino'}`
-            : `${tx.remitCountry ? `Envío · ${tx.remitCountry}` : tx.isAntExpense ? 'Hormiga' : cat?.name || 'General'} · ${acc?.name || acc?.institution || ''}${tx.isApplied === false ? ' · Programado' : ''}`;
+            : `${tx.remitCountry ? `Envío · ${tx.remitCountry}` : tx.isAntExpense ? 'Hormiga' : shortName(cat?.name) || 'General'} · ${acc?.name || acc?.institution || ''}${tx.isApplied === false ? ' · Programado' : ''}`;
 
           return (
             <DayGroupItemCard last={isLast}>
@@ -631,10 +632,12 @@ export default function DashboardScreen() {
           );
         }}
         ListEmptyComponent={
-          <EmptyStateCard
+          <EmptyState
             icon={Sparkles}
             title="Sin movimientos que coincidan"
-            subtitle="Usa Registrar o Pasar arriba para anotar un gasto, ingreso o transferencia."
+            text="Anota un gasto, ingreso o transferencia."
+            actionLabel="Registrar movimiento"
+            onAction={() => openNewTransactionModal('expense')}
           />
         }
         ListFooterComponent={
@@ -680,7 +683,7 @@ export default function DashboardScreen() {
                 hidden
                   ? undefined
                   : {
-                      text: `${monthlyCashflow.net >= 0 ? '+' : '−'}${formatMoney(Math.abs(monthlyCashflow.net), cur)} este mes`,
+                      text: `${signed(monthlyCashflow.net, formatMoney(Math.abs(monthlyCashflow.net), cur))} este mes`,
                       positive: monthlyCashflow.net >= 0,
                     }
               }
@@ -725,18 +728,18 @@ export default function DashboardScreen() {
             <StatRow>
               <StatTile
                 label="Mis ahorros"
-                value={mask(formatMoney(ownSavingsBalance, cur, true))}
+                value={mask(formatMoneyWhole(ownSavingsBalance, cur))}
               />
               <StatTile
                 label="Dinero ajeno"
                 labelIcon={hideOtherMoney ? EyeOff : Eye}
-                value={hideOtherMoney ? '••••' : mask(formatMoney(otherPeopleTotalBalance, cur, true))}
+                value={hideOtherMoney ? '••••' : mask(formatMoneyWhole(otherPeopleTotalBalance, cur))}
                 valueColor={c.warning}
                 onPress={toggleHideOtherMoney}
               />
               <StatTile
                 label="Patrimonio"
-                value={mask(formatMoney(netWorthBalance, cur, true))}
+                value={mask(formatMoneyWhole(netWorthBalance, cur))}
                 valueColor={c.info}
               />
             </StatRow>
@@ -781,7 +784,7 @@ export default function DashboardScreen() {
             <RunwayCard
               days={runwayMetrics.runwayDays}
               progress={runwayMetrics.progressPct / 100}
-              dailySafe={mask(formatMoney(runwayMetrics.dailySafe, cur))}
+              dailySafe={mask(formatMoneyWhole(runwayMetrics.dailySafe, cur))}
               nextPaycheck={runwayMetrics.nextPaycheck}
               onDetail={() =>
                 router.push({ pathname: '/(tabs)/analytics', params: { tab: 'runway' } })
@@ -794,7 +797,7 @@ export default function DashboardScreen() {
                   <SectionHeader
                     title="Mis metas"
                     count={savingsGoals.length}
-                    countTone="primary"
+                    countTone="warning"
                     actionLabel="Ver todo"
                     onAction={() =>
                       router.push({ pathname: '/(tabs)/recurring', params: { tab: 'goals' } })
@@ -808,8 +811,8 @@ export default function DashboardScreen() {
                     <GoalCard
                       key={goal.id}
                       title={goal.title}
-                      saved={mask(formatMoney(goal.savedAmount, cur))}
-                      target={mask(formatMoney(goal.targetAmount, cur))}
+                      saved={mask(formatMoneyWhole(goal.savedAmount, cur))}
+                      target={mask(formatMoneyWhole(goal.targetAmount, cur))}
                       ratio={metrics.ratio}
                       perWeek={metrics.perWeek}
                       dueDate={metrics.dueDate}
@@ -947,7 +950,7 @@ export default function DashboardScreen() {
                   <CategoryOption
                     key={cat.id}
                     icon={getCategoryLucideIcon(cat.id, cat.type)}
-                    label={cat.id === 'cat-remittance' ? 'Envíos' : cat.name.split('/')[0].trim()}
+                    label={cat.id === 'cat-remittance' ? 'Envíos' : shortName(cat.name).split('/')[0].trim()}
                     selected={selectedCategoryId === cat.id}
                     onPress={() => setSelectedCategoryId(cat.id)}
                   />

@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Alert, BackHandler, Pressable, ScrollView, Text } from 'react-native';
+import { Alert, BackHandler, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { Coffee, Compass, Edit3, Plus, ShieldCheck, Trash2 } from 'lucide-react-native';
+import { Coffee, Compass, Edit3, PieChart, Plus, Trash2 } from 'lucide-react-native';
 import { useFinance } from '../../src/context/FinanceContext';
 import { GENERAL_ICONS, SmartIcon } from '../../src/components/BrandIcon';
 import { CategorySelectorField } from '../../src/components/PickerModal';
 import { MonthSummarySheet } from '../../src/components/MonthSummarySheet';
 import { CategoryBreakdown } from '../../src/types/finance';
 import { formatMoney } from '../../src/constants/currencies';
+import { formatMoneyWhole, pluralCount, shortName, signed } from '../../src/utils/formatters';
 import { CATEGORY_COLOR_PALETTE, DEFAULT_CATEGORY_COLOR } from '../../src/constants/palette';
 import { S, T, useUI } from '../../src/ui/theme';
 import {
@@ -48,7 +49,7 @@ import {
   useDonutColors,
 } from '../../src/ui/blocks';
 import { Ionicons } from '@expo/vector-icons';
-import { RemittanceCard, usePrivacy } from '../../src/ui/features';
+import { EmptyState, RemittanceCard, usePrivacy } from '../../src/ui/features';
 import { hapticSuccess } from '../../src/utils/haptics';
 
 const MONTH_NAMES = [
@@ -207,9 +208,9 @@ export default function AnalyticsAndBudgetsScreen() {
     const top = breakdown.slice(0, 5);
     const rest = breakdown.slice(5);
     const slices: DonutSlice[] = top.map((item, idx) => ({
-      label: item.categoryName.split('/')[0].trim(),
+      label: shortName(item.categoryName).split('/')[0].trim(),
       value: item.total,
-      amount: mask(formatMoney(item.total, cur)),
+      amount: mask(formatMoneyWhole(item.total, cur)),
       color: donutColors[idx % donutColors.length],
     }));
     if (rest.length > 0) {
@@ -217,7 +218,7 @@ export default function AnalyticsAndBudgetsScreen() {
       slices.push({
         label: 'Otros',
         value: restTotal,
-        amount: mask(formatMoney(restTotal, cur)),
+        amount: mask(formatMoneyWhole(restTotal, cur)),
         color: donutColors[5 % donutColors.length],
       });
     }
@@ -455,11 +456,11 @@ export default function AnalyticsAndBudgetsScreen() {
         />
 
         <StatRow>
-          <StatTile label="Ingresos" value={mask(formatMoney(totalIncome, cur, true))} valueColor={c.primary} />
-          <StatTile label="Gastos" value={mask(formatMoney(totalExpense, cur, true))} valueColor={c.danger} />
+          <StatTile label="Ingresos" value={mask(formatMoneyWhole(totalIncome, cur))} valueColor={c.primary} />
+          <StatTile label="Gastos" value={mask(formatMoneyWhole(totalExpense, cur))} valueColor={c.danger} />
           <StatTile
             label="Flujo neto"
-            value={mask(`${netCashflow >= 0 ? '+' : '−'}${formatMoney(Math.abs(netCashflow), cur, true)}`)}
+            value={mask(signed(netCashflow, formatMoneyWhole(Math.abs(netCashflow), cur)))}
           />
         </StatRow>
 
@@ -493,7 +494,7 @@ export default function AnalyticsAndBudgetsScreen() {
 
             <DonutWithLegend
               title={selectedType === 'expense' ? 'Gastos por categoría' : 'Ingresos por categoría'}
-              total={mask(formatMoney(selectedType === 'expense' ? totalExpense : totalIncome, cur))}
+              total={mask(formatMoneyWhole(selectedType === 'expense' ? totalExpense : totalIncome, cur))}
               slices={donutSlices}
             />
 
@@ -515,11 +516,11 @@ export default function AnalyticsAndBudgetsScreen() {
                     return (
                       <BudgetLimitRow
                         key={b.id}
-                        name={b.title}
-                        spent={mask(formatMoney(spent, cur))}
-                        limit={mask(formatMoney(b.limitAmount, cur))}
+                        name={shortName(b.title)}
+                        spent={mask(formatMoneyWhole(spent, cur))}
+                        limit={mask(formatMoneyWhole(b.limitAmount, cur))}
                         ratio={ratio}
-                        remaining={mask(formatMoney(diff, cur))}
+                        remaining={mask(formatMoneyWhole(diff, cur))}
                       />
                     );
                   })}
@@ -528,8 +529,8 @@ export default function AnalyticsAndBudgetsScreen() {
             ) : null}
 
             <RemittanceCard
-              total={mask(formatMoney(remittanceYearStats.total, cur))}
-              fees={mask(formatMoney(remittanceYearStats.fees, cur))}
+              total={mask(formatMoneyWhole(remittanceYearStats.total, cur))}
+              fees={mask(formatMoneyWhole(remittanceYearStats.fees, cur))}
               count={remittanceYearStats.count}
               last={remittanceYearStats.last}
               onPress={() => {
@@ -567,12 +568,9 @@ export default function AnalyticsAndBudgetsScreen() {
 
         {viewMode === 'budgets' ? (
           <>
-            <BannerBox
-              icon={ShieldCheck}
-              tone="info"
-              title="Presupuestos independientes"
-              subtitle="Crea los límites que quieras sin modificar tus categorías globales."
-            />
+            <Text style={[T.caption, { color: c.textSecondary }]}>
+              Presupuestos independientes: crea los límites que quieras sin modificar tus categorías globales.
+            </Text>
 
             <Card style={{ gap: 12 }}>
               <Row between>
@@ -580,14 +578,19 @@ export default function AnalyticsAndBudgetsScreen() {
                   <IconTile icon={Coffee} tone="warning" />
                   <Text style={[T.cardTitle, { color: c.text }]}>Radar de gastos hormiga</Text>
                 </Row>
-                <Amount formatted={mask(formatMoney(antTotalThisMonth, cur))} kind="warning" />
+                <Amount formatted={mask(formatMoneyWhole(antTotalThisMonth, cur))} kind="warning" />
               </Row>
               <ProgressBar
                 value={Math.min(1, antPctOfMonth / 100)}
                 color={antPctOfMonth > 20 ? c.danger : c.warning}
               />
               <MetaRow
-                left={`${antTransactionsThisMonth.length} gasto(s) este mes`}
+                left={pluralCount(
+                  antTransactionsThisMonth.length,
+                  'gasto este mes',
+                  'gastos este mes',
+                  'Sin gastos hormiga este mes'
+                )}
                 right={
                   <>
                     <Strong num>{antPctOfMonth.toFixed(1)}%</Strong> del total
@@ -601,18 +604,18 @@ export default function AnalyticsAndBudgetsScreen() {
                 <SectionHeader
                   title="Mis presupuestos"
                   count={monthlyBudgets.length}
-                  countTone="primary"
-                  actionLabel="Nuevo"
-                  onAction={handleOpenNewBudget}
+                  countTone="warning"
                 />
               }
             >
               {monthlyBudgets.length === 0 ? (
-                <Card>
-                  <Text style={[T.body, { color: c.textSecondary }]}>
-                    Aún no tienes presupuestos. Crea uno como "Comida", "Salidas" o "Gasolina".
-                  </Text>
-                </Card>
+                <EmptyState
+                  icon={PieChart}
+                  title="Aún no tienes presupuestos"
+                  text="Crea límites mensuales para Comida, Salidas o Gasolina."
+                  actionLabel="Crear presupuesto"
+                  onAction={handleOpenNewBudget}
+                />
               ) : (
                 monthlyBudgets.map((b) => {
                   const spent = getBudgetSpentAmount(b);
@@ -621,11 +624,11 @@ export default function AnalyticsAndBudgetsScreen() {
                   return (
                     <Card key={b.id} style={{ gap: 12 }}>
                       <BudgetLimitRow
-                        name={b.title}
-                        spent={mask(formatMoney(spent, cur))}
-                        limit={mask(formatMoney(b.limitAmount, cur))}
+                        name={shortName(b.title)}
+                        spent={mask(formatMoneyWhole(spent, cur))}
+                        limit={mask(formatMoneyWhole(b.limitAmount, cur))}
                         ratio={ratio}
-                        remaining={mask(formatMoney(diff, cur))}
+                        remaining={mask(formatMoneyWhole(diff, cur))}
                       />
                       <Row gap={S.tileGap}>
                         <Button
@@ -677,24 +680,25 @@ export default function AnalyticsAndBudgetsScreen() {
             <RunwayCard
               days={runwayDays}
               progress={Math.min(1, runwayDays / Math.max(1, daysToNextPaycheck))}
-              dailySafe={mask(formatMoney(safeDailyBudget, cur))}
+              dailySafe={mask(formatMoneyWhole(safeDailyBudget, cur))}
               nextPaycheck={nextPaycheckItem?.nextDueDate || `${daysToNextPaycheck} días`}
             />
 
-            <BannerBox
-              icon={Compass}
-              tone={canSurviveUntilPaycheck ? 'primary' : 'danger'}
-              title={
-                canSurviveUntilPaycheck
-                  ? `Llegas a salvo a tu próximo ingreso (${daysToNextPaycheck} días)`
-                  : `Alerta: te faltarán ${mask(formatMoney(deficitAtPaycheck, cur))}`
-              }
-              subtitle={
-                canSurviveUntilPaycheck
-                  ? `Al ritmo actual (${mask(formatMoney(dailyBurnRate, cur))}/día) te sobrarían ${mask(formatMoney(leftoverAtPaycheck, cur))}.`
-                  : `Para llegar sin apuros limita tu gasto diario a ${mask(formatMoney(safeDailyBudget, cur))}.`
-              }
-            />
+            <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <IconTile icon={Compass} tone={canSurviveUntilPaycheck ? 'primary' : 'danger'} />
+              <View style={{ flex: 1 }}>
+                <Text style={[T.rowTitle, { color: c.text }]}>
+                  {canSurviveUntilPaycheck
+                    ? `Llegas a salvo a tu próximo ingreso (${daysToNextPaycheck} días)`
+                    : `Alerta: te faltarán ${mask(formatMoneyWhole(deficitAtPaycheck, cur))}`}
+                </Text>
+                <Text style={[T.caption, { color: c.textSecondary }]}>
+                  {canSurviveUntilPaycheck
+                    ? `Al ritmo actual (${mask(formatMoneyWhole(dailyBurnRate, cur))}/día) te sobrarían ${mask(formatMoneyWhole(leftoverAtPaycheck, cur))}.`
+                    : `Para llegar sin apuros limita tu gasto diario a ${mask(formatMoneyWhole(safeDailyBudget, cur))}.`}
+                </Text>
+              </View>
+            </Card>
 
             <Section header={<Overline>Simular días hasta próximo pago</Overline>}>
               <ChipRow>

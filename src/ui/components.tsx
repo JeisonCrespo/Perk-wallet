@@ -183,11 +183,13 @@ export function SectionHeader({
   onAction?: () => void;
 }) {
   const { c } = useUI();
+  const safeTone: Tone = countTone === 'info' ? 'warning' : countTone;
+  const countColor = safeTone === 'neutral' ? c.textMuted : toneColors(c, safeTone).fg;
   return (
     <View style={[styles.rowBetween, { alignItems: 'flex-end' }]}>
       <Text style={[T.section, { color: c.text }]} accessibilityRole="header">
         {title}
-        {count !== undefined ? <Text style={{ color: toneColors(c, countTone).fg }}>{` · ${count}`}</Text> : null}
+        {count !== undefined && count > 0 ? <Text style={{ color: countColor }}>{` · ${count}`}</Text> : null}
       </Text>
       {actionLabel ? <LinkText label={actionLabel} onPress={onAction} /> : null}
     </View>

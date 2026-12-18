@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  CreditCard,
   Eye,
   EyeOff,
   PiggyBank,
@@ -25,6 +26,7 @@ import { AccountSelectorField } from '../../src/components/PickerModal';
 import { DraggableAccountList } from '../../src/components/DraggableAccountList';
 import { useTheme } from '../../src/context/ThemeContext';
 import { formatMoney } from '../../src/constants/currencies';
+import { formatMoneyWhole, pluralCount } from '../../src/utils/formatters';
 import { DEFAULT_ACCOUNT_COLOR, DEFAULT_CREDIT_COLOR } from '../../src/constants/palette';
 import { S, T, useUI } from '../../src/ui/theme';
 import {
@@ -55,7 +57,7 @@ import {
   Toggle,
 } from '../../src/ui/components';
 import { BottomSheet, CreditCardItem, FormLabel, OtherMoneyRow } from '../../src/ui/blocks';
-import { PayBeforeCutNote, usePrivacy } from '../../src/ui/features';
+import { EmptyState, PayBeforeCutNote, usePrivacy } from '../../src/ui/features';
 import { hapticSuccess } from '../../src/utils/haptics';
 import { getNextMonthlyOccurrence } from '../../src/services/notificationService';
 
@@ -385,10 +387,10 @@ export default function AccountsScreen() {
         />
 
         <StatRow>
-          <StatTile label="Disponible" value={mask(formatMoney(includedTotalBalance, cur, true))} />
+          <StatTile label="Disponible" value={mask(formatMoneyWhole(includedTotalBalance, cur))} />
           <StatTile
             label="Deuda tarjetas"
-            value={mask(formatMoney(creditTotals.used, cur, true))}
+            value={mask(formatMoneyWhole(creditTotals.used, cur))}
             valueColor={c.danger}
           />
           <StatTile
@@ -406,11 +408,13 @@ export default function AccountsScreen() {
 
         <Section header={<Overline>Cuentas</Overline>}>
           {ownDisplayAccounts.length === 0 ? (
-            <Card>
-              <Text style={[T.body, { color: c.textSecondary }]}>
-                No tienes cuentas registradas aún. Usa el botón + arriba para agregar una.
-              </Text>
-            </Card>
+            <EmptyState
+              icon={CreditCard}
+              title="Sin cuentas registradas"
+              text="Agrega tu banco, tarjeta o efectivo para empezar."
+              actionLabel="Agregar cuenta"
+              onAction={() => setShowUSBankModal(true)}
+            />
           ) : (
             <ListGroup>
               {ownDisplayAccounts.map((acc, idx) => {
@@ -466,8 +470,8 @@ export default function AccountsScreen() {
                   key={card.id}
                   name={card.name}
                   last4={card.mask || '0000'}
-                  used={mask(formatMoney(used, cur, true))}
-                  limit={mask(formatMoney(limit, cur, true))}
+                  used={mask(formatMoneyWhole(used, cur))}
+                  limit={mask(formatMoneyWhole(limit, cur))}
                   ratio={ratio}
                   cutDay={card.closingDay || '—'}
                   dueDate={dueInfo ? dueInfo.label : 'sin definir'}
@@ -475,7 +479,7 @@ export default function AccountsScreen() {
                   note={
                     amountToTenPct > 0 && cutInfo ? (
                       <PayBeforeCutNote
-                        amount={mask(formatMoney(amountToTenPct, cur))}
+                        amount={mask(formatMoneyWhole(amountToTenPct, cur))}
                         cutDate={cutInfo.label}
                         urgent={cutInfo.daysUntil <= 3}
                       />
@@ -499,7 +503,7 @@ export default function AccountsScreen() {
               icon={PiggyBank}
               tone="primary"
               title="Mis cuentas de ahorro"
-              subtitle={`${mySavingsAccounts.length} cuenta(s) · ${mask(formatMoney(ownSavingsBalance, cur, true))}`}
+              subtitle={`${pluralCount(mySavingsAccounts.length, 'cuenta', 'cuentas')} · ${mask(formatMoneyWhole(ownSavingsBalance, cur))}`}
               right={
                 <Toggle
                   value={!hideSavings}
@@ -560,7 +564,7 @@ export default function AccountsScreen() {
           <StatRow>
             <StatTile
               label="Total separado"
-              value={hideOtherMoney ? '••••' : mask(formatMoney(otherPeopleTotalBalance, cur, true))}
+              value={hideOtherMoney ? '••••' : mask(formatMoneyWhole(otherPeopleTotalBalance, cur))}
               valueColor={c.warning}
             />
           </StatRow>

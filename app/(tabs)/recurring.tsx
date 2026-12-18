@@ -8,7 +8,9 @@ import {
   Clock,
   Edit3,
   Ellipsis,
+  Layers,
   Plus,
+  Target,
   Trash2,
   Users,
 } from 'lucide-react-native';
@@ -26,6 +28,7 @@ import { BRAND_PRESETS, GENERAL_ICONS, SmartIcon } from '../../src/components/Br
 import { AccountSelectorField, CategorySelectorField } from '../../src/components/PickerModal';
 import { DateField } from '../../src/components/DatePickerModal';
 import { formatMoney } from '../../src/constants/currencies';
+import { formatMoneyWhole, pluralCount } from '../../src/utils/formatters';
 import {
   BNPL_PLATFORMS,
   CATEGORY_COLOR_PALETTE,
@@ -67,7 +70,7 @@ import {
   Toggle,
 } from '../../src/ui/components';
 import { BottomSheet, FormLabel, InstallmentCard } from '../../src/ui/blocks';
-import { GoalCard, usePrivacy } from '../../src/ui/features';
+import { EmptyState, GoalCard, usePrivacy } from '../../src/ui/features';
 import { useUndo } from '../../src/context/UndoContext';
 import { hapticSuccess } from '../../src/utils/haptics';
 import { computeGoalMetrics } from '../../src/utils/goalMetrics';
@@ -733,27 +736,24 @@ export default function ControlScreen() {
         {/* PESTAÑA 1: RECURRENTES */}
         {subTab === 'recurring' ? (
           <>
-            <BannerBox
-              icon={Bell}
-              tone="info"
-              title="Recordatorios con confirmación manual"
-              subtitle="Nunca se aplican solos: tú decides si confirmas, pospones u omites."
-            />
+            <Text style={[T.caption, { color: c.textSecondary }]}>
+              Recordatorios con confirmación manual: nunca se aplican solos.
+            </Text>
 
             {sharedSubscriptions.length > 0 ? (
               <StatRow>
                 <StatTile
                   label="Facturado"
-                  value={mask(formatMoney(sharedStats.totalBilled, cur))}
+                  value={mask(formatMoneyWhole(sharedStats.totalBilled, cur))}
                 />
                 <StatTile
                   label="Tu parte"
-                  value={mask(formatMoney(sharedStats.myTotalRealCost, cur))}
+                  value={mask(formatMoneyWhole(sharedStats.myTotalRealCost, cur))}
                   valueColor={c.info}
                 />
                 <StatTile
                   label="Por cobrar"
-                  value={mask(formatMoney(sharedStats.pendingReimbursement, cur))}
+                  value={mask(formatMoneyWhole(sharedStats.pendingReimbursement, cur))}
                   valueColor={c.primary}
                 />
               </StatRow>
@@ -764,17 +764,17 @@ export default function ControlScreen() {
                 <SectionHeader
                   title="Programados"
                   count={currencyRecurringItems.length}
-                  countTone="info"
-                  actionLabel="Nuevo"
-                  onAction={openAddRecurringModal}
+                  countTone="warning"
                 />
               }
             >
               {currencyRecurringItems.length === 0 ? (
-                <EmptyStateCard
+                <EmptyState
                   icon={Bell}
                   title="Sin movimientos recurrentes"
-                  subtitle="Agrega pagos como renta, Netflix, Spotify o tu nómina."
+                  text="Agrega pagos como renta, streaming o tu nómina."
+                  actionLabel="Agregar recurrente"
+                  onAction={openAddRecurringModal}
                 />
               ) : (
                 currencyRecurringItems.map((item) => {
@@ -868,59 +868,61 @@ export default function ControlScreen() {
 
         {/* PESTAÑA 2: CUOTAS */}
         {subTab === 'debts' ? (
-          <>
-            <Card padding={18} radius={R.panel} style={{ gap: 14 }}>
-              <Text style={[T.label, { color: c.textSecondary }]}>Deuda total en cuotas</Text>
-              <Row gap={8}>
-                <Text style={[T.amountXL, { color: c.text }]}>
-                  {mask(formatMoney(totalDebtRemaining, cur, true))}
-                </Text>
-                <Text style={[T.label, { color: c.textSecondary }]}>
-                  en {sortedDebts.length} planes
-                </Text>
-              </Row>
-              <Text style={[T.captionStrong, { color: c.textSecondary }]}>Estrategia de pago</Text>
-              <Row gap={8}>
-                <ChoiceCard
-                  title="Bola de nieve"
-                  subtitle="Menor saldo primero"
-                  selected={payoffStrategy === 'snowball'}
-                  onPress={() => setPayoffStrategy('snowball')}
-                />
-                <ChoiceCard
-                  title="Avalancha"
-                  subtitle="Mayor APR primero"
-                  selected={payoffStrategy === 'avalanche'}
-                  onPress={() => setPayoffStrategy('avalanche')}
-                />
-              </Row>
-              <ListGroup>
-                <FormRow label="Extra/mes">
-                  <FormInput
-                    placeholder="Abono extra mensual (opcional)"
-                    keyboardType="decimal-pad"
-                    value={extraMonthlySnowball}
-                    onChangeText={setExtraMonthlySnowball}
+          sortedDebts.length === 0 ? (
+            <EmptyState
+              icon={Layers}
+              title="Aún no tienes cuotas"
+              text="Agrega tus compras de Affirm, Klarna o Afterpay para ver cuándo terminas de pagar."
+              actionLabel="Agregar cuota"
+              onAction={openNewDebtModal}
+            />
+          ) : (
+            <>
+              <Card padding={18} radius={R.panel} style={{ gap: 14 }}>
+                <Text style={[T.label, { color: c.textSecondary }]}>Deuda total en cuotas</Text>
+                <Row gap={8}>
+                  <Text style={[T.amountXL, { color: c.text }]}>
+                    {mask(formatMoneyWhole(totalDebtRemaining, cur))}
+                  </Text>
+                  <Text style={[T.label, { color: c.textSecondary }]}>
+                    en {pluralCount(sortedDebts.length, 'plan', 'planes')}
+                  </Text>
+                </Row>
+                <Text style={[T.captionStrong, { color: c.textSecondary }]}>Estrategia de pago</Text>
+                <Row gap={8}>
+                  <ChoiceCard
+                    title="Bola de nieve"
+                    subtitle="Menor saldo primero"
+                    selected={payoffStrategy === 'snowball'}
+                    onPress={() => setPayoffStrategy('snowball')}
                   />
-                </FormRow>
-              </ListGroup>
-              {estimatedMonthsToPayoffAll > 0 ? (
-                <MetaRow
-                  left={`Pago mínimo: ${mask(formatMoney(totalMinimumMonthly, cur))}/mes`}
-                  right={`Libre de cuotas en ~${estimatedMonthsToPayoffAll} meses`}
-                />
-              ) : null}
-            </Card>
+                  <ChoiceCard
+                    title="Avalancha"
+                    subtitle="Mayor APR primero"
+                    selected={payoffStrategy === 'avalanche'}
+                    onPress={() => setPayoffStrategy('avalanche')}
+                  />
+                </Row>
+                <ListGroup>
+                  <FormRow label="Extra/mes">
+                    <FormInput
+                      placeholder="Opcional"
+                      keyboardType="decimal-pad"
+                      value={extraMonthlySnowball}
+                      onChangeText={setExtraMonthlySnowball}
+                    />
+                  </FormRow>
+                </ListGroup>
+                {estimatedMonthsToPayoffAll > 0 ? (
+                  <MetaRow
+                    left={`Pago mínimo: ${mask(formatMoneyWhole(totalMinimumMonthly, cur))}/mes`}
+                    right={`Libre de cuotas en ~${estimatedMonthsToPayoffAll} meses`}
+                  />
+                ) : null}
+              </Card>
 
-            <Section header={<Overline>Planes activos</Overline>}>
-              {sortedDebts.length === 0 ? (
-                <EmptyStateCard
-                  icon={Plus}
-                  title="Sin deudas ni cuotas"
-                  subtitle="Toca + arriba para agregar tus compras en Affirm, Klarna o tarjetas."
-                />
-              ) : (
-                sortedDebts.map((debt, idx) => {
+              <Section header={<Overline>Planes activos</Overline>}>
+                {sortedDebts.map((debt, idx) => {
                   const firstActive = idx === 0 && debt.remainingBalance > 0;
                   return (
                     <InstallmentCard
@@ -935,17 +937,17 @@ export default function ControlScreen() {
                       subtitle={`${debt.platform} · ${debt.frequency || 'mensual'} · ${debt.interestRate}% APR`}
                       total={debt.installmentsTotal}
                       paid={debt.installmentsPaid}
-                      remaining={mask(formatMoney(debt.remainingBalance, cur))}
+                      remaining={mask(formatMoneyWhole(debt.remainingBalance, cur))}
                       nextDate={debt.firstDueDate || debt.dueDates}
-                      nextAmount={mask(formatMoney(debt.minimumPayment, cur))}
+                      nextAmount={mask(formatMoneyWhole(debt.minimumPayment, cur))}
                       first={firstActive}
                       onPress={() => setSelectedDebtMenu(debt)}
                     />
                   );
-                })
-              )}
-            </Section>
-          </>
+                })}
+              </Section>
+            </>
+          )
         ) : null}
 
         {/* PESTAÑA 3: PRÉSTAMOS */}
@@ -956,16 +958,16 @@ export default function ControlScreen() {
                 <StatTile
                   large
                   label="Me deben"
-                  value={mask(formatMoney(totalOwedToMe, cur, true))}
+                  value={mask(formatMoneyWhole(totalOwedToMe, cur))}
                   valueColor={c.primary}
-                  hint={`${owedToMeList.length} persona(s)`}
+                  hint={pluralCount(owedToMeList.length, 'persona', 'personas', 'Nadie')}
                 />
                 <StatTile
                   large
                   label="Yo debo"
-                  value={mask(formatMoney(totalIOwe, cur, true))}
+                  value={mask(formatMoneyWhole(totalIOwe, cur))}
                   valueColor={c.danger}
-                  hint={`${iOweList.length} persona(s)`}
+                  hint={pluralCount(iOweList.length, 'persona', 'personas', 'Nadie')}
                 />
               </StatRow>
             </Section>
@@ -975,17 +977,17 @@ export default function ControlScreen() {
                 <SectionHeader
                   title="Registros"
                   count={currencyLoans.length}
-                  countTone="violet"
-                  actionLabel="Nuevo"
-                  onAction={openNewLoanModal}
+                  countTone="warning"
                 />
               }
             >
               {currencyLoans.length === 0 ? (
-                <EmptyStateCard
+                <EmptyState
                   icon={Users}
                   title="Sin préstamos registrados"
-                  subtitle="Registra dinero que prestaste o que te prestaron."
+                  text="Registra dinero que prestaste o que te prestaron."
+                  actionLabel="Agregar préstamo"
+                  onAction={openNewLoanModal}
                 />
               ) : (
                 currencyLoans.map((loan) => {
@@ -1061,17 +1063,17 @@ export default function ControlScreen() {
               <SectionHeader
                 title="Mis metas"
                 count={savingsGoals.length}
-                countTone="primary"
-                actionLabel="Nueva"
-                onAction={openNewGoalModal}
+                countTone="warning"
               />
             }
           >
             {savingsGoals.length === 0 ? (
-              <EmptyStateCard
-                icon={Plus}
-                title="Sin metas de ahorro"
-                subtitle="Crea metas como Fondo de emergencia, Viaje o Auto nuevo."
+              <EmptyState
+                icon={Target}
+                title="Aún no tienes metas"
+                text="Crea metas como Fondo de emergencia, Viaje o Auto nuevo."
+                actionLabel="Crear meta"
+                onAction={openNewGoalModal}
               />
             ) : (
               savingsGoals.map((goal) => {
@@ -1080,8 +1082,8 @@ export default function ControlScreen() {
                   <GoalCard
                     key={goal.id}
                     title={goal.title}
-                    saved={mask(formatMoney(goal.savedAmount, cur))}
-                    target={mask(formatMoney(goal.targetAmount, cur))}
+                    saved={mask(formatMoneyWhole(goal.savedAmount, cur))}
+                    target={mask(formatMoneyWhole(goal.targetAmount, cur))}
                     ratio={metrics.ratio}
                     perWeek={metrics.perWeek}
                     dueDate={metrics.dueDate}

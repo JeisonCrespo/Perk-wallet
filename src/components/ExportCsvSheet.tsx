@@ -4,7 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { FileDown } from 'lucide-react-native';
 import { useFinance } from '../context/FinanceContext';
-import { formatMoney } from '../constants/currencies';
+import { formatMoneyWhole } from '../utils/formatters';
 import { BottomSheet, FormLabel } from '../ui/blocks';
 import { Button, Chip, ChipRow, StatRow, StatTile } from '../ui/components';
 import { usePrivacy } from '../ui/features';
@@ -173,12 +173,12 @@ export function ExportCsvSheet({ visible, onClose }: ExportCsvSheetProps) {
         <StatTile label="Movimientos" value={String(stats.count)} />
         <StatTile
           label="Gastos"
-          value={mask(formatMoney(stats.expenses, cur))}
+          value={mask(formatMoneyWhole(stats.expenses, cur))}
           valueColor={c.danger}
         />
         <StatTile
           label="Ingresos"
-          value={mask(formatMoney(stats.income, cur))}
+          value={mask(formatMoneyWhole(stats.income, cur))}
           valueColor={c.primary}
         />
       </StatRow>
