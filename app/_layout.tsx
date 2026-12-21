@@ -18,6 +18,8 @@ import {
 import { FinanceProvider, useFinance } from '../src/context/FinanceContext';
 import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
 import { UndoProvider } from '../src/context/UndoContext';
+import { AppearanceProvider } from '../src/ui/appearance';
+import { GameProvider } from '../src/game/GameContext';
 import { PrivacyProvider, UnlockScreen } from '../src/ui/features';
 import { BottomSheet } from '../src/ui/blocks';
 import { Button, FormInput, FormRow, ListGroup } from '../src/ui/components';
@@ -206,9 +208,13 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider>
-      <FinanceProvider>
-        <RootNavigation fontsReady={fontsLoaded || Boolean(fontError)} />
-      </FinanceProvider>
+      <AppearanceProvider>
+        <FinanceProvider>
+          <GameProvider>
+            <RootNavigation fontsReady={fontsLoaded || Boolean(fontError)} />
+          </GameProvider>
+        </FinanceProvider>
+      </AppearanceProvider>
     </ThemeProvider>
   );
 }

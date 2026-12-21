@@ -25,6 +25,8 @@ import { syncRecurringNotifications, syncAllNotifications, scheduleDailyExpenseR
 import { matchAccountForAlert, parseBankAlertsOrCsv } from '../services/bankAutoImportService';
 import { hapticSuccess } from '../utils/haptics';
 import { localDateKey, localMonthKey } from '../utils/dates';
+import { awardXp, clearXpEvents, getCachedXpEvents, importXpEvents } from '../game/engine';
+import type { XpEvent } from '../game/rules';
 
 export interface AppBackupPayload {
   version: number;
@@ -38,6 +40,7 @@ export interface AppBackupPayload {
   goalContributions?: GoalContribution[];
   loans?: LoanRecord[];
   installmentDebts?: InstallmentDebt[];
+  xpEvents?: XpEvent[];
 }
 
 export interface TransferParams {
@@ -1122,6 +1125,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('privacy_mode', ?)",
       [enabled ? '1' : '0']
     );
+    if (enabled) void awardXp('privacy_used', localDateKey());
   }, []);
 
   const markMonthSummaryShown = useCallback(async (yearMonth: string) => {
@@ -1234,6 +1238,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     await refreshAll();
     hapticSuccess();
+    if (deltaAmount > 0) void awardXp('goal_contribution', `${goalId}:${Date.now()}`);
   };
 
   const reinsertRawTransactions = async (db: any, rows: any[]) => {
@@ -1768,6 +1773,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       );
     }
     hapticSuccess();
+    void awardXp('register', id);
   };
 
   const transferBetweenAccounts = async ({
@@ -2245,6 +2251,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       );
       await refreshAll();
       hapticSuccess();
+      if (localDateKey() <= item.nextDueDate) {
+        void awardXp('pay_on_time', `${item.id}:${item.nextDueDate}`);
+      }
     } finally {
       confirmingRecIdsRef.current.delete(recurringId);
     }
@@ -2342,6 +2351,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       DELETE FROM installment_debts;
     `);
     await seedDefaultCategoriesOnly(db);
+    await clearXpEvents();
     await refreshAll();
   };
 
@@ -2358,6 +2368,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       goalContributions,
       loans,
       installmentDebts,
+      xpEvents: getCachedXpEvents(),
     };
     return JSON.stringify(payload, null, 2);
   };
@@ -2537,6 +2548,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       );
     }
 
+    if (Array.isArray((parsed as any).xpEvents)) {
+      await importXpEvents((parsed as any).xpEvents);
+    }
+
     await refreshAll();
   };
 
@@ -2580,6 +2595,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         });
       }
       await recordDriveBackupTimestamp();
+      void awardXp('backup', localDateKey());
     } catch (err) {
       console.log('Silent auto backup skipped:', err);
     }
