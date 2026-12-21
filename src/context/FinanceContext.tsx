@@ -379,9 +379,6 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       const onboardingRaw = settingsMap.get('has_completed_onboarding');
-      if (onboardingRaw !== undefined) {
-        setHasCompletedOnboardingState(onboardingRaw === '1' || onboardingRaw === 'true');
-      }
 
       const welcomeRaw = settingsMap.get('welcome_seen');
       setWelcomeSeenState(welcomeRaw === '1' || welcomeRaw === 'true');
@@ -440,6 +437,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       const rawAccounts = await db.getAllAsync<any>('SELECT * FROM accounts ORDER BY sort_order ASC, rowid ASC');
+      setHasCompletedOnboardingState(
+        onboardingRaw !== undefined
+          ? onboardingRaw === '1' || onboardingRaw === 'true'
+          : rawAccounts.length > 0
+      );
       const mappedAccounts: BankAccount[] = rawAccounts.map((r) => ({
         id: r.id,
         name: r.name,

@@ -635,10 +635,22 @@ export default function DashboardScreen() {
         ListEmptyComponent={
           <EmptyState
             icon={Sparkles}
-            title="Sin movimientos que coincidan"
-            text="Anota un gasto, ingreso o transferencia."
-            actionLabel="Registrar movimiento"
-            onAction={() => openNewTransactionModal('expense')}
+            title={
+              transactions.length === 0 && !searchQuery.trim()
+                ? 'Sin movimientos todavía'
+                : 'Sin movimientos que coincidan'
+            }
+            text={
+              accounts.length === 0
+                ? 'Crea tu primera cuenta bancaria o de efectivo para empezar.'
+                : 'Anota un gasto, ingreso o transferencia.'
+            }
+            actionLabel={accounts.length === 0 ? 'Agregar cuenta' : 'Registrar movimiento'}
+            onAction={() =>
+              accounts.length === 0
+                ? router.push('/(tabs)/accounts')
+                : openNewTransactionModal('expense')
+            }
           />
         }
         ListFooterComponent={

@@ -260,12 +260,7 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
   );
 
   if (!initializedFlag) {
-    const countResult = await db.getFirstAsync<{ count: number }>(
-      'SELECT COUNT(*) as count FROM categories'
-    );
-    if (!countResult || countResult.count === 0) {
-      await seedInitialData(db);
-    }
+    await seedDefaultCategoriesOnly(db);
     await db.runAsync(
       "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('db_seeded', '1')"
     );
@@ -281,7 +276,8 @@ export async function seedDefaultCategoriesOnly(db: SQLite.SQLiteDatabase): Prom
   }
 }
 
-async function seedInitialData(db: SQLite.SQLiteDatabase): Promise<void> {
+export async function seedInitialData(db: SQLite.SQLiteDatabase): Promise<void> {
+  if (!__DEV__) return;
   await seedDefaultCategoriesOnly(db);
 
   const initialAccounts: BankAccount[] = [

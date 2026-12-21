@@ -48,23 +48,81 @@ jobs:
         id: app_version
         run: echo "VERSION=$(node -p "require('./app.json').expo.version")" >> "$GITHUB_OUTPUT"
 
+      - name: Actualizar versionCode automático en app.json
+        env:
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          node -e "const fs = require('fs'); const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8')); cfg.expo.android.versionCode = 100 + Number(process.env.RUN_NUM); fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2) + '\n');"
+
       - name: Generar carpeta nativa Android (Expo Prebuild)
         run: npx expo prebuild --platform android --clean
         env:
           EXPO_NO_GIT_STATUS: 1
 
+      - name: Preparar llave de firma de subida (si existe en secrets)
+        id: upload_keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Compilar archivo APK Release
         working-directory: ./android
-        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+        env:
+          STORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [ "${{ steps.upload_keystore.outputs.has_keystore }}" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/upload.jks" \
+              -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          else
+            ./gradlew assembleRelease --no-daemon
+          fi
 
       - name: Mostrar SHA-1 de la firma (para Google Cloud)
         working-directory: ./android
-        run: ./gradlew signingReport --no-daemon | grep -E "Variant|SHA1" | head -20
+        env:
+          STORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ "${{ steps.upload_keystore.outputs.has_keystore }}" = "true" ]; then
+            ./gradlew signingReport --no-daemon \
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/upload.jks" \
+              -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD" \
+              | grep -E "Variant|SHA1" || true
+          else
+            ./gradlew signingReport --no-daemon | grep -E "Variant|SHA1" || true
+          fi
 
-      - name: Compilar archivo AAB Release (solo con workflow_dispatch aab=true)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.aab == true }}
+      - name: Compilar archivo AAB Release
         working-directory: ./android
-        run: ./gradlew bundleRelease --no-daemon
+        env:
+          STORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ "${{ steps.upload_keystore.outputs.has_keystore }}" = "true" ]; then
+            ./gradlew bundleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/upload.jks" \
+              -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          else
+            ./gradlew bundleRelease --no-daemon
+          fi
 
       - name: Renombrar artefactos con versión de app.json
         run: |
@@ -79,8 +137,7 @@ jobs:
           name: Perk-Wallet-v${{ steps.app_version.outputs.VERSION }}-APK
           path: Perk-Wallet-v${{ steps.app_version.outputs.VERSION }}.apk
 
-      - name: Subir AAB como artefacto (si aab=true)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.aab == true }}
+      - name: Subir AAB como artefacto
         uses: actions/upload-artifact@v4
         with:
           name: Perk-Wallet-v${{ steps.app_version.outputs.VERSION }}-AAB

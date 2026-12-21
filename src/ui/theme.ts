@@ -6,6 +6,7 @@
 import { useMemo } from 'react';
 import type { TextStyle } from 'react-native';
 import { useTheme, type ThemeColors } from '../context/ThemeContext';
+import { applyAppearance, useAppearance } from './appearance';
 
 /** Colores que el diseño usa además de los tokens de ThemeContext. */
 const EXTRA_DARK = {
@@ -30,6 +31,14 @@ const EXTRA_DARK = {
   otherMoneyBorder: '#3A3418',
   otherMoneyBg: '#121A12',
   snackAction: '#0C7A4E', // botón "Deshacer" sobre el aviso claro
+  // Capa de juego (XP, nivel, recompensas): dorado
+  game: '#F5C35B',
+  gameSoft: '#2A1F0E',
+  gameStrip: '#1A1708', // franja "+10 XP" bajo una tarjeta
+  gameStripBorder: '#3A3418',
+  gameStripText: '#C9BE96',
+  onGame: '#2A1D00', // número sobre la medalla dorada de nivel
+  streak: '#FF9F43', // racha (fuego)
 } as const;
 
 const EXTRA_LIGHT: { [K in keyof typeof EXTRA_DARK]: string } = {
@@ -54,6 +63,13 @@ const EXTRA_LIGHT: { [K in keyof typeof EXTRA_DARK]: string } = {
   otherMoneyBorder: '#E9D9AE',
   otherMoneyBg: '#FDF8EC',
   snackAction: '#4ADE9B',
+  game: '#95600F',
+  gameSoft: '#FBF0DC',
+  gameStrip: '#FDF8EC',
+  gameStripBorder: '#E9D9AE',
+  gameStripText: '#6B5A2E',
+  onGame: '#FFFFFF',
+  streak: '#B45309',
 };
 
 export type UIColors = ThemeColors & { [K in keyof typeof EXTRA_DARK]: string };
@@ -167,8 +183,10 @@ export function toneColors(c: UIColors, tone: Tone): { fg: string; bg: string } 
 /** Hook único que usan todos los componentes y pantallas. */
 export function useUI() {
   const { colors, isDark } = useTheme();
+  const { appearance } = useAppearance();
   return useMemo(() => {
-    const c: UIColors = { ...colors, ...(isDark ? EXTRA_DARK : EXTRA_LIGHT) };
+    const base: UIColors = { ...colors, ...(isDark ? EXTRA_DARK : EXTRA_LIGHT) };
+    const c = applyAppearance(base, appearance, isDark);
     return { c, isDark };
-  }, [colors, isDark]);
+  }, [colors, isDark, appearance]);
 }

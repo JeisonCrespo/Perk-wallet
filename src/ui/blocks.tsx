@@ -5,10 +5,11 @@
 import React from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, G } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Check, ChevronDown, ChevronRight, Clock, Ellipsis, EyeOff, TrendingUp, X, type LucideIcon } from 'lucide-react-native';
 import { F, R, S, T, toneColors, useUI, type Tone } from './theme';
 import { Badge, Button, Card, IconButton, IconTile, LinkText, MetaRow, ProgressBar, SegmentBar, Strong } from './components';
+import { useAppearance } from './appearance';
 
 const STROKE = 1.8;
 
@@ -226,6 +227,36 @@ export function utilizationTone(ratio: number): { tone: Tone; label: string } {
   return { tone: 'danger', label: 'Alto' };
 }
 
+/**
+ * Fondo de "Diseños de tarjeta" (perk de nivel 6). Se pinta detrás del contenido de la tarjeta.
+ * 'normal' no dibuja nada.
+ */
+export function CardSkinBackground({ radius = R.cardLg }: { radius?: number }) {
+  const { c } = useUI();
+  const { appearance } = useAppearance();
+  const gid = `cardSkin${React.useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  if (!appearance.gameEnabled || appearance.cardSkin === 'normal') return null;
+  const metal = appearance.cardSkin === 'metal';
+  const stops = metal
+    ? [c.surfaceAlt, c.border, c.surface, c.border]
+    : [c.primarySoft, c.surface, c.surface, c.infoSoft];
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius, overflow: 'hidden' }}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={stops[0]} />
+            <Stop offset={metal ? '0.35' : '0.55'} stopColor={stops[1]} />
+            <Stop offset={metal ? '0.6' : '0.8'} stopColor={stops[2]} />
+            <Stop offset="1" stopColor={stops[3]} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${gid})`} />
+      </Svg>
+    </View>
+  );
+}
+
 /** Tarjeta de crédito con barra de uso y marcas en 10% y 30%. */
 export function CreditCardItem({
   name,
@@ -255,7 +286,8 @@ export function CreditCardItem({
   const fg = toneColors(c, u.tone).fg;
   return (
     <Pressable onPress={onPress} accessibilityRole="button">
-      <Card alt={highlighted} radius={R.cardLg} style={{ gap: 12 }}>
+      <Card alt={highlighted} radius={R.cardLg} style={{ gap: 12, overflow: 'hidden' }}>
+        <CardSkinBackground />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View>
             <Text style={[T.cardTitle, { color: c.text }]}>{name}</Text>

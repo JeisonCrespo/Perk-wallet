@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell, Check, ChevronLeft, ChevronRight, Search, type LucideIcon } from 'lucide-react-native';
 import { F, R, S, SIZE, T, toneColors, useUI, type Tone } from './theme';
 import { hapticSelection } from '../utils/haptics';
+import { splitMoney } from '../utils/money';
 
 const STROKE = 1.8;
 
@@ -242,14 +243,35 @@ export function LinkText({ label, onPress, color }: { label: string; onPress?: (
  * Monto grande del saldo: "$4,218" en color texto y ".36" atenuado.
  * Pásale el texto ya formateado por formatMoney().
  */
-export function HeroAmount({ formatted, hidden }: { formatted: string; hidden?: boolean }) {
+export function HeroAmount({
+  formatted,
+  amount,
+  currency,
+  hidden,
+}: {
+  /** Forma vieja: texto ya formateado (solo sirve bien con USD). */
+  formatted?: string;
+  /** Forma nueva: monto + moneda. Separa los centavos bien en cualquier país (4.218,36 € · $17.548.320). */
+  amount?: number;
+  currency?: string;
+  hidden?: boolean;
+}) {
   const { c } = useUI();
   if (hidden) return <Text style={[T.display, { color: c.text, letterSpacing: 2 }]}>••••••</Text>;
-  const i = formatted.lastIndexOf('.');
-  const whole = i > -1 ? formatted.slice(0, i) : formatted;
-  const cents = i > -1 ? formatted.slice(i) : '';
+  let whole: string;
+  let cents: string;
+  if (amount !== undefined && currency) {
+    const p = splitMoney(amount, currency, { forceDecimals: true });
+    whole = p.main; // main ya incluye el signo
+    cents = p.fraction;
+  } else {
+    const f = formatted ?? '';
+    const i = f.lastIndexOf('.');
+    whole = i > -1 ? f.slice(0, i) : f;
+    cents = i > -1 ? f.slice(i) : '';
+  }
   return (
-    <Text style={[T.display, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit>
+    <Text style={[T.display, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
       {whole}
       <Text style={{ color: c.textMuted }}>{cents}</Text>
     </Text>
