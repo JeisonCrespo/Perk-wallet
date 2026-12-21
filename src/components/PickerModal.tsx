@@ -9,7 +9,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BankAccount, Category } from '../types/finance';
-import { useTheme, FONTS } from '../context/ThemeContext';
+import { FONTS } from '../context/ThemeContext';
+import { useUI } from '../ui/theme';
 import { KeyboardSafeModal } from './KeyboardSafeModal';
 import { SmartIcon } from './BrandIcon';
 import { formatMoney } from '../constants/currencies';
@@ -42,7 +43,7 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
   emptyLabel = 'Sin cuenta',
   bare = false,
 }) => {
-  const { colors } = useTheme();
+  const { c } = useUI();
   const { mask } = usePrivacy();
   const [visible, setVisible] = useState(false);
   const [search, setSearch] = useState('');
@@ -98,8 +99,8 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
         style={[
           styles.rowItem,
           {
-            backgroundColor: colors.surfaceAlt,
-            borderColor: isSel ? colors.primary : colors.border,
+            backgroundColor: c.surfaceAlt,
+            borderColor: isSel ? c.primary : c.border,
           },
         ]}
         activeOpacity={0.75}
@@ -118,15 +119,15 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
                 : 'wallet-outline'
             }
             size={17}
-            color={colors.onPrimary}
+            color={c.onPrimary}
           />
         </View>
         <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
-          <Text style={[styles.rowTitle, { color: colors.text }]} numberOfLines={1}>
+          <Text style={[styles.rowTitle, { color: c.text }]} numberOfLines={1}>
             {acc.name}
             {acc.ownerName ? ` (${acc.ownerName})` : ''}
           </Text>
-          <Text style={[styles.rowSub, { color: colors.textMuted }]} numberOfLines={1}>
+          <Text style={[styles.rowSub, { color: c.textMuted }]} numberOfLines={1}>
             {mask(
               formatMoney(acc.balance, acc.currency || currency, {
                 forceDecimals: true,
@@ -139,7 +140,7 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
         <Ionicons
           name={isSel ? 'checkmark-circle' : 'ellipse-outline'}
           size={22}
-          color={isSel ? colors.primary : colors.textMuted}
+          color={isSel ? c.primary : c.textMuted}
         />
       </TouchableOpacity>
     );
@@ -151,10 +152,10 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
           <View style={[styles.miniDot, { backgroundColor: selectedAccount.color }]} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.triggerText, { color: colors.text }]} numberOfLines={1}>
+            <Text style={[styles.triggerText, { color: c.text }]} numberOfLines={1}>
               {selectedAccount.name}
             </Text>
-            <Text style={[styles.rowSub, { color: colors.textMuted }]} numberOfLines={1}>
+            <Text style={[styles.rowSub, { color: c.textMuted }]} numberOfLines={1}>
               {mask(
                 formatMoney(selectedAccount.balance, selectedAccount.currency || currency, {
                   forceDecimals: true,
@@ -165,18 +166,18 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
           </View>
         </View>
       ) : (
-        <Text style={[styles.triggerText, { color: colors.textMuted, flex: 1 }]} numberOfLines={1}>
+        <Text style={[styles.triggerText, { color: c.textMuted, flex: 1 }]} numberOfLines={1}>
           {allowEmpty ? emptyLabel : placeholder}
         </Text>
       )}
-      <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+      <Ionicons name="chevron-down" size={18} color={c.textMuted} />
     </>
   );
 
   return (
     <View style={bare ? undefined : { marginBottom: 4 }}>
       {!bare && label ? (
-        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{label}</Text>
+        <Text style={[styles.fieldLabel, { color: c.textSecondary }]}>{label}</Text>
       ) : null}
       <TouchableOpacity
         style={
@@ -185,8 +186,8 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
             : [
                 styles.triggerBox,
                 {
-                  backgroundColor: colors.surfaceAlt,
-                  borderColor: colors.border,
+                  backgroundColor: c.surfaceAlt,
+                  borderColor: c.border,
                 },
               ]
         }
@@ -201,9 +202,9 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
 
       <KeyboardSafeModal visible={visible} animationType="slide" onClose={() => setVisible(false)}>
         <View style={styles.modalHeader}>
-          <Text style={[styles.modalTitle, { color: colors.text }]}>Seleccionar Billetera / Cuenta</Text>
+          <Text style={[styles.modalTitle, { color: c.text }]}>Seleccionar Billetera / Cuenta</Text>
           <TouchableOpacity style={styles.closeIconBtn} onPress={() => setVisible(false)}>
-            <Ionicons name="close" size={22} color={colors.textMuted} />
+            <Ionicons name="close" size={22} color={c.textMuted} />
           </TouchableOpacity>
         </View>
 
@@ -211,13 +212,13 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
           style={[
             styles.searchInput,
             {
-              backgroundColor: colors.surfaceAlt,
-              borderColor: colors.border,
-              color: colors.text,
+              backgroundColor: c.surfaceAlt,
+              borderColor: c.border,
+              color: c.text,
             },
           ]}
           placeholder="Buscar cuenta o banco..."
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={c.textMuted}
           value={search}
           onChangeText={setSearch}
         />
@@ -228,8 +229,8 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
               style={[
                 styles.rowItem,
                 {
-                  backgroundColor: colors.surfaceAlt,
-                  borderColor: !selectedId ? colors.primary : colors.border,
+                  backgroundColor: c.surfaceAlt,
+                  borderColor: !selectedId ? c.primary : c.border,
                 },
               ]}
               onPress={() => {
@@ -237,38 +238,38 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
                 setVisible(false);
               }}
             >
-              <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>{emptyLabel}</Text>
+              <Text style={[styles.rowTitle, { color: c.text, flex: 1 }]}>{emptyLabel}</Text>
               <Ionicons
                 name={!selectedId ? 'checkmark-circle' : 'ellipse-outline'}
                 size={22}
-                color={!selectedId ? colors.primary : colors.textMuted}
+                color={!selectedId ? c.primary : c.textMuted}
               />
             </TouchableOpacity>
           )}
 
           {includedList.length > 0 && (
             <>
-              <Text style={[styles.groupTitle, { color: colors.textMuted }]}>Incluido en el total</Text>
+              <Text style={[styles.groupTitle, { color: c.textMuted }]}>Incluido en el total</Text>
               {includedList.map(renderRow)}
             </>
           )}
 
           {excludedOrSavingsList.length > 0 && (
             <>
-              <Text style={[styles.groupTitle, { color: colors.textMuted }]}>Ahorros / Excluido del total</Text>
+              <Text style={[styles.groupTitle, { color: c.textMuted }]}>Ahorros / Excluido del total</Text>
               {excludedOrSavingsList.map(renderRow)}
             </>
           )}
 
           {otherPeopleList.length > 0 && (
             <>
-              <Text style={[styles.groupTitle, { color: colors.textMuted }]}>Dinero Ajeno / Terceros</Text>
+              <Text style={[styles.groupTitle, { color: c.textMuted }]}>Dinero Ajeno / Terceros</Text>
               {otherPeopleList.map(renderRow)}
             </>
           )}
 
           {filtered.length === 0 && (
-            <Text style={{ color: colors.textMuted, fontFamily: FONTS.body, textAlign: 'center', paddingVertical: 20, fontSize: 13 }}>
+            <Text style={{ color: c.textMuted, fontFamily: FONTS.body, textAlign: 'center', paddingVertical: 20, fontSize: 13 }}>
               No se encontraron cuentas.
             </Text>
           )}
@@ -297,7 +298,7 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
   allowEmpty = false,
   emptyLabel = 'Sin categoría vinculada',
 }) => {
-  const { colors } = useTheme();
+  const { c } = useUI();
   const { mask } = usePrivacy();
   const [visible, setVisible] = useState(false);
   const [search, setSearch] = useState('');
@@ -312,13 +313,13 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
 
   return (
     <View style={{ marginBottom: 4 }}>
-      <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{label}</Text>
+      <Text style={[styles.fieldLabel, { color: c.textSecondary }]}>{label}</Text>
       <TouchableOpacity
         style={[
           styles.triggerBox,
           {
-            backgroundColor: colors.surfaceAlt,
-            borderColor: colors.border,
+            backgroundColor: c.surfaceAlt,
+            borderColor: c.border,
           },
         ]}
         activeOpacity={0.75}
@@ -330,23 +331,23 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
         {selectedCat ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
             <SmartIcon iconName={selectedCat.icon} color={selectedCat.color} size={14} boxSize={26} />
-            <Text style={[styles.triggerText, { color: colors.text }]} numberOfLines={1}>
+            <Text style={[styles.triggerText, { color: c.text }]} numberOfLines={1}>
               {selectedCat.name}
             </Text>
           </View>
         ) : (
-          <Text style={[styles.triggerText, { color: colors.textMuted }]} numberOfLines={1}>
+          <Text style={[styles.triggerText, { color: c.textMuted }]} numberOfLines={1}>
             {allowEmpty ? emptyLabel : placeholder}
           </Text>
         )}
-        <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+        <Ionicons name="chevron-down" size={18} color={c.textMuted} />
       </TouchableOpacity>
 
       <KeyboardSafeModal visible={visible} animationType="slide" onClose={() => setVisible(false)}>
         <View style={styles.modalHeader}>
-          <Text style={[styles.modalTitle, { color: colors.text }]}>Selecciona Categoría</Text>
+          <Text style={[styles.modalTitle, { color: c.text }]}>Selecciona Categoría</Text>
           <TouchableOpacity style={styles.closeIconBtn} onPress={() => setVisible(false)}>
-            <Ionicons name="close" size={22} color={colors.textMuted} />
+            <Ionicons name="close" size={22} color={c.textMuted} />
           </TouchableOpacity>
         </View>
 
@@ -354,13 +355,13 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
           style={[
             styles.searchInput,
             {
-              backgroundColor: colors.surfaceAlt,
-              borderColor: colors.border,
-              color: colors.text,
+              backgroundColor: c.surfaceAlt,
+              borderColor: c.border,
+              color: c.text,
             },
           ]}
           placeholder="Buscar categoría..."
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={c.textMuted}
           value={search}
           onChangeText={setSearch}
         />
@@ -371,8 +372,8 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
               style={[
                 styles.rowItem,
                 {
-                  backgroundColor: colors.surfaceAlt,
-                  borderColor: !selectedId ? colors.primary : colors.border,
+                  backgroundColor: c.surfaceAlt,
+                  borderColor: !selectedId ? c.primary : c.border,
                 },
               ]}
               onPress={() => {
@@ -380,11 +381,11 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
                 setVisible(false);
               }}
             >
-              <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>{emptyLabel}</Text>
+              <Text style={[styles.rowTitle, { color: c.text, flex: 1 }]}>{emptyLabel}</Text>
               <Ionicons
                 name={!selectedId ? 'checkmark-circle' : 'ellipse-outline'}
                 size={22}
-                color={!selectedId ? colors.primary : colors.textMuted}
+                color={!selectedId ? c.primary : c.textMuted}
               />
             </TouchableOpacity>
           )}
@@ -397,8 +398,8 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
                 style={[
                   styles.rowItem,
                   {
-                    backgroundColor: colors.surfaceAlt,
-                    borderColor: isSel ? colors.primary : colors.border,
+                    backgroundColor: c.surfaceAlt,
+                    borderColor: isSel ? c.primary : c.border,
                   },
                 ]}
                 activeOpacity={0.75}
@@ -410,13 +411,13 @@ export const CategorySelectorField: React.FC<CategorySelectorFieldProps> = ({
                 <View style={{ marginRight: 10 }}>
                   <SmartIcon iconName={cat.icon} color={cat.color} size={18} boxSize={36} />
                 </View>
-                <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]} numberOfLines={1}>
+                <Text style={[styles.rowTitle, { color: c.text, flex: 1 }]} numberOfLines={1}>
                   {cat.name}
                 </Text>
                 <Ionicons
                   name={isSel ? 'checkmark-circle' : 'ellipse-outline'}
                   size={22}
-                  color={isSel ? colors.primary : colors.textMuted}
+                  color={isSel ? c.primary : c.textMuted}
                 />
               </TouchableOpacity>
             );

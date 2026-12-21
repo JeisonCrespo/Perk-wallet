@@ -75,7 +75,7 @@ const OWNER_QUICK_CHIPS = [
 ];
 
 export default function AccountsScreen() {
-  const { colors, isDark } = useTheme();
+  const { isDark } = useTheme();
   const { c } = useUI();
   const { hidden, mask } = usePrivacy();
   const {
@@ -1183,7 +1183,6 @@ export default function AccountsScreen() {
           <DraggableAccountList
             accounts={myActiveAccounts}
             onCommit={reorderAccounts}
-            colors={colors}
             isDark={isDark}
             onClose={() => setShowReorderModal(false)}
           />

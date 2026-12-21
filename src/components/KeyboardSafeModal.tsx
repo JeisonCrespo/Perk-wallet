@@ -10,6 +10,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
+import { useUI } from '../ui/theme';
 
 interface KeyboardSafeModalProps {
   visible: boolean;
@@ -24,7 +25,8 @@ export const KeyboardSafeModal: React.FC<KeyboardSafeModalProps> = ({
   animationType = 'slide',
   children,
 }) => {
-  const { colors, isDark } = useTheme();
+  const { isDark } = useTheme();
+  const { c } = useUI();
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const screenHeight = Dimensions.get('window').height;
 
@@ -73,8 +75,8 @@ export const KeyboardSafeModal: React.FC<KeyboardSafeModalProps> = ({
           style={[
             styles.modalCard,
             {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
+              backgroundColor: c.surface,
+              borderColor: c.border,
               maxHeight: maxCardHeight,
             },
           ]}

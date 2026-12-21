@@ -2,9 +2,10 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Svg, { G, Circle } from 'react-native-svg';
 import { CategoryBreakdown } from '../types/finance';
-import { useTheme, FONTS, MONEY_TEXT_STYLE } from '../context/ThemeContext';
+import { FONTS, MONEY_TEXT_STYLE } from '../context/ThemeContext';
 import { formatMoney } from '../constants/currencies';
 import { usePrivacy } from '../ui/features';
+import { useUI } from '../ui/theme';
 
 interface DonutChartProps {
   data: CategoryBreakdown[];
@@ -21,7 +22,7 @@ export const DonutChart: React.FC<DonutChartProps> = ({
   centerLabel = 'Total Gastos',
   currency = 'USD',
 }) => {
-  const { colors, isDark } = useTheme();
+  const { c } = useUI();
   const { mask } = usePrivacy();
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -41,7 +42,7 @@ export const DonutChart: React.FC<DonutChartProps> = ({
                 cx={half}
                 cy={half}
                 r={radius}
-                stroke={colors.surfaceAlt}
+                stroke={c.surfaceAlt}
                 strokeWidth={strokeWidth}
                 fill="transparent"
               />
@@ -71,8 +72,8 @@ export const DonutChart: React.FC<DonutChartProps> = ({
         </Svg>
 
         <View style={styles.centerTextContainer}>
-          <Text style={[styles.centerSubtitle, { color: colors.textMuted }]}>{centerLabel}</Text>
-          <Text style={[styles.centerAmount, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit>
+          <Text style={[styles.centerSubtitle, { color: c.textMuted }]}>{centerLabel}</Text>
+          <Text style={[styles.centerAmount, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit>
             {mask(formatMoney(totalAmount, currency, true))}
           </Text>
         </View>

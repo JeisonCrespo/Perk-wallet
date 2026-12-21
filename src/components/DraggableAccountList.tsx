@@ -13,11 +13,12 @@ import { BankAccount } from '../types/finance';
 import { ThemeColors, FONTS, MONEY_TEXT_STYLE } from '../context/ThemeContext';
 import { formatMoney } from '../constants/currencies';
 import { usePrivacy } from '../ui/features';
+import { useUI } from '../ui/theme';
 
 interface DraggableAccountListProps {
   accounts: BankAccount[];
   onCommit: (orderedIds: string[]) => Promise<void>;
-  colors: ThemeColors;
+  colors?: ThemeColors;
   isDark: boolean;
   onClose?: () => void;
 }
@@ -29,7 +30,7 @@ interface DraggableRowProps {
   index: number;
   total: number;
   isDark: boolean;
-  colors: ThemeColors;
+  colors?: ThemeColors;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onDragStart: (index: number) => void;
@@ -44,7 +45,6 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
   index,
   total,
   isDark,
-  colors,
   onMoveUp,
   onMoveDown,
   onDragStart,
@@ -53,6 +53,7 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
   isCurrentlyDragging,
   hasMixedCurrencies,
 }) => {
+  const { c } = useUI();
   const { mask } = usePrivacy();
   const isFirst = index === 0;
   const isLast = index === total - 1;
@@ -94,8 +95,8 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
       style={[
         styles.rowCard,
         {
-          backgroundColor: colors.surfaceAlt,
-          borderColor: isCurrentlyDragging || isFirst ? colors.primary : colors.border,
+          backgroundColor: c.surfaceAlt,
+          borderColor: isCurrentlyDragging || isFirst ? c.primary : c.border,
           transform: isCurrentlyDragging ? [{ translateY }] : [],
           zIndex: isCurrentlyDragging ? 999 : 1,
           elevation: isCurrentlyDragging ? 8 : 0,
@@ -111,18 +112,18 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
         <Ionicons
           name="reorder-two-outline"
           size={24}
-          color={isCurrentlyDragging ? colors.primary : colors.textMuted}
+          color={isCurrentlyDragging ? c.primary : c.textMuted}
         />
         <View
           style={[
             styles.posBadge,
-            { backgroundColor: isFirst ? colors.primary : colors.border },
+            { backgroundColor: isFirst ? c.primary : c.border },
           ]}
         >
           <Text
             style={[
               styles.posBadgeText,
-              { color: isFirst ? colors.onPrimary : colors.textSecondary },
+              { color: isFirst ? c.onPrimary : c.textSecondary },
             ]}
           >
             #{index + 1}
@@ -143,24 +144,24 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
               : 'wallet-outline'
           }
           size={16}
-          color={colors.onPrimary}
+          color={c.onPrimary}
         />
       </View>
 
       {/* Datos de la Cuenta */}
       <View style={{ flex: 1, minWidth: 0, marginRight: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <Text style={[styles.accName, { color: colors.text }]} numberOfLines={1} ellipsizeMode="tail">
+          <Text style={[styles.accName, { color: c.text }]} numberOfLines={1} ellipsizeMode="tail">
             {account.name}
           </Text>
           {isFirst && (
-            <View style={[styles.primaryPill, { backgroundColor: colors.primary }]}>
-              <Ionicons name="star" size={9} color={colors.onPrimary} />
-              <Text style={[styles.primaryPillText, { color: colors.onPrimary }]}>Principal</Text>
+            <View style={[styles.primaryPill, { backgroundColor: c.primary }]}>
+              <Ionicons name="star" size={9} color={c.onPrimary} />
+              <Text style={[styles.primaryPillText, { color: c.onPrimary }]}>Principal</Text>
             </View>
           )}
         </View>
-        <Text style={[styles.accSub, { color: colors.textMuted }]} numberOfLines={1}>
+        <Text style={[styles.accSub, { color: c.textMuted }]} numberOfLines={1}>
           {mask(
             formatMoney(account.balance, account.currency || 'USD', {
               forceDecimals: true,
@@ -176,19 +177,19 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
         <TouchableOpacity
           disabled={isFirst}
           onPress={onMoveUp}
-          style={[styles.arrowBtn, { backgroundColor: colors.surface, borderColor: colors.border }, isFirst && { opacity: 0.25 }]}
+          style={[styles.arrowBtn, { backgroundColor: c.surface, borderColor: c.border }, isFirst && { opacity: 0.25 }]}
           activeOpacity={0.6}
         >
-          <Ionicons name="chevron-up" size={18} color={colors.text} />
+          <Ionicons name="chevron-up" size={18} color={c.text} />
         </TouchableOpacity>
 
         <TouchableOpacity
           disabled={isLast}
           onPress={onMoveDown}
-          style={[styles.arrowBtn, { backgroundColor: colors.surface, borderColor: colors.border }, isLast && { opacity: 0.25 }]}
+          style={[styles.arrowBtn, { backgroundColor: c.surface, borderColor: c.border }, isLast && { opacity: 0.25 }]}
           activeOpacity={0.6}
         >
-          <Ionicons name="chevron-down" size={18} color={colors.text} />
+          <Ionicons name="chevron-down" size={18} color={c.text} />
         </TouchableOpacity>
       </View>
     </Animated.View>
@@ -198,10 +199,10 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
 export const DraggableAccountList: React.FC<DraggableAccountListProps> = ({
   accounts,
   onCommit,
-  colors,
   isDark,
   onClose,
 }) => {
+  const { c } = useUI();
   const [items, setItems] = useState<BankAccount[]>(accounts);
   const hasMixedCurrencies = React.useMemo(
     () => new Set(accounts.map((a) => a.currency || 'USD')).size > 1,
@@ -279,7 +280,6 @@ export const DraggableAccountList: React.FC<DraggableAccountListProps> = ({
             index={index}
             total={items.length}
             isDark={isDark}
-            colors={colors}
             onMoveUp={() => swapItems(index, index - 1)}
             onMoveDown={() => swapItems(index, index + 1)}
             onDragStart={handleDragStart}
@@ -293,12 +293,12 @@ export const DraggableAccountList: React.FC<DraggableAccountListProps> = ({
 
       {onClose && (
         <TouchableOpacity
-          style={[styles.commitBtn, { backgroundColor: colors.primary }]}
+          style={[styles.commitBtn, { backgroundColor: c.primary }]}
           onPress={onClose}
           activeOpacity={0.8}
         >
-          <Ionicons name="checkmark-circle" size={18} color={colors.onPrimary} />
-          <Text style={[styles.commitBtnText, { color: colors.onPrimary }]}>Listo, Guardar Orden</Text>
+          <Ionicons name="checkmark-circle" size={18} color={c.onPrimary} />
+          <Text style={[styles.commitBtnText, { color: c.onPrimary }]}>Listo, Guardar Orden</Text>
         </TouchableOpacity>
       )}
     </View>

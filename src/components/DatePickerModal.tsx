@@ -10,6 +10,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, FONTS } from '../context/ThemeContext';
 import { localDateKey } from '../utils/dates';
+import { useUI } from '../ui/theme';
 
 const MONTH_NAMES = [
   'Enero',
@@ -58,7 +59,8 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
   onSelectDate,
   title = 'Seleccionar Fecha',
 }) => {
-  const { colors, isDark } = useTheme();
+  const { isDark } = useTheme();
+  const { c } = useUI();
 
   // Parsing fecha inicial
   const initialDate = useMemo(() => {
@@ -217,8 +219,8 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
           style={[
             styles.card,
             {
-              backgroundColor: colors.card,
-              borderColor: colors.cardBorder,
+              backgroundColor: c.card,
+              borderColor: c.cardBorder,
             },
           ]}
           onPress={(e) => e.stopPropagation()}
@@ -226,11 +228,11 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
           {/* Header */}
           <View style={styles.headerRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="calendar" size={20} color={colors.primary} />
-              <Text style={[styles.headerTitle, { color: colors.text, fontFamily: FONTS.bodyBold }]}>{title}</Text>
+              <Ionicons name="calendar" size={20} color={c.primary} />
+              <Text style={[styles.headerTitle, { color: c.text, fontFamily: FONTS.bodyBold }]}>{title}</Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Ionicons name="close" size={22} color={colors.textMuted} />
+              <Ionicons name="close" size={22} color={c.textMuted} />
             </TouchableOpacity>
           </View>
 
@@ -248,14 +250,14 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                 style={[
                   styles.presetChip,
                   {
-                    backgroundColor: colors.surfaceAlt,
-                    borderColor: colors.border,
+                    backgroundColor: c.surfaceAlt,
+                    borderColor: c.border,
                     borderRadius: 14,
                   },
                 ]}
                 onPress={p.action}
               >
-                <Text style={[styles.presetText, { color: colors.text, fontFamily: FONTS.bodySemi }]}>
+                <Text style={[styles.presetText, { color: c.text, fontFamily: FONTS.bodySemi }]}>
                   {p.label}
                 </Text>
               </TouchableOpacity>
@@ -266,20 +268,20 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
           <View style={styles.monthNavRow}>
             <TouchableOpacity
               onPress={handlePrevMonth}
-              style={[styles.navArrow, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}
+              style={[styles.navArrow, { borderColor: c.border, backgroundColor: c.surfaceAlt }]}
             >
-              <Ionicons name="chevron-back" size={18} color={colors.text} />
+              <Ionicons name="chevron-back" size={18} color={c.text} />
             </TouchableOpacity>
 
-            <Text style={[styles.monthLabel, { color: colors.text, fontFamily: FONTS.bodyBold }]}>
+            <Text style={[styles.monthLabel, { color: c.text, fontFamily: FONTS.bodyBold }]}>
               {MONTH_NAMES[currentMonth]} {currentYear}
             </Text>
 
             <TouchableOpacity
               onPress={handleNextMonth}
-              style={[styles.navArrow, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}
+              style={[styles.navArrow, { borderColor: c.border, backgroundColor: c.surfaceAlt }]}
             >
-              <Ionicons name="chevron-forward" size={18} color={colors.text} />
+              <Ionicons name="chevron-forward" size={18} color={c.text} />
             </TouchableOpacity>
           </View>
 
@@ -290,7 +292,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                 key={idx}
                 style={[
                   styles.weekdayText,
-                  { color: idx === 0 || idx === 6 ? colors.danger : colors.textMuted },
+                  { color: idx === 0 || idx === 6 ? c.danger : c.textMuted },
                 ]}
               >
                 {w}
@@ -316,12 +318,12 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                   style={[
                     styles.dayCell,
                     isSelected && {
-                      backgroundColor: colors.primary,
+                      backgroundColor: c.primary,
                       borderRadius: 12,
                     },
                     cell.isToday && !isSelected && {
                       borderWidth: 1.5,
-                      borderColor: colors.primary,
+                      borderColor: c.primary,
                       borderRadius: 12,
                     },
                   ]}
@@ -331,10 +333,10 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                       styles.dayText,
                       {
                         color: isSelected
-                          ? colors.onPrimary
+                          ? c.onPrimary
                           : cell.isCurrentMonth
-                          ? colors.text
-                          : colors.textMuted,
+                          ? c.text
+                          : c.textMuted,
                         fontFamily: isSelected || cell.isToday ? FONTS.bodyBold : FONTS.body,
                       },
                     ]}
@@ -351,14 +353,14 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
             style={[
               styles.selectedPreview,
               {
-                backgroundColor: colors.surfaceAlt,
-                borderColor: colors.border,
+                backgroundColor: c.surfaceAlt,
+                borderColor: c.border,
                 borderRadius: 14,
               },
             ]}
           >
-            <Ionicons name="time-outline" size={16} color={colors.primary} />
-            <Text style={[styles.previewText, { color: colors.text, fontFamily: FONTS.bodyBold }]}>
+            <Ionicons name="time-outline" size={16} color={c.primary} />
+            <Text style={[styles.previewText, { color: c.text, fontFamily: FONTS.bodyBold }]}>
               {formatDateToSpanish(selectedDateStr)}
             </Text>
           </View>
@@ -368,16 +370,16 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
             <TouchableOpacity
               style={[
                 styles.cancelBtn,
-                { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, minHeight: 44 },
+                { backgroundColor: c.surfaceAlt, borderWidth: 1, borderColor: c.border, minHeight: 44 },
               ]}
               onPress={onClose}
             >
-              <Text style={[styles.cancelText, { color: colors.textSecondary, fontFamily: FONTS.bodyBold }]}>Cancelar</Text>
+              <Text style={[styles.cancelText, { color: c.textSecondary, fontFamily: FONTS.bodyBold }]}>Cancelar</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={[styles.confirmBtn, { backgroundColor: colors.primary, minHeight: 44 }]} onPress={handleConfirm}>
-              <Ionicons name="checkmark" size={18} color={colors.onPrimary} />
-              <Text style={[styles.confirmText, { color: colors.onPrimary, fontFamily: FONTS.bodyBold }]}>Seleccionar</Text>
+            <TouchableOpacity style={[styles.confirmBtn, { backgroundColor: c.primary, minHeight: 44 }]} onPress={handleConfirm}>
+              <Ionicons name="checkmark" size={18} color={c.onPrimary} />
+              <Text style={[styles.confirmText, { color: c.onPrimary, fontFamily: FONTS.bodyBold }]}>Seleccionar</Text>
             </TouchableOpacity>
           </View>
         </Pressable>
@@ -403,7 +405,8 @@ export const DateField: React.FC<DateFieldProps> = ({
   placeholder = 'Opcional',
   bare = false,
 }) => {
-  const { colors, isDark } = useTheme();
+  const { isDark } = useTheme();
+  const { c } = useUI();
   const [modalVisible, setModalVisible] = useState(false);
 
   if (bare) {
@@ -414,17 +417,17 @@ export const DateField: React.FC<DateFieldProps> = ({
           style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }}
           activeOpacity={0.7}
         >
-          <Ionicons name="calendar-outline" size={16} color={colors.textMuted} />
+          <Ionicons name="calendar-outline" size={16} color={c.textMuted} />
           <Text
             style={[
               styles.fieldText,
-              { flex: 1, color: value ? colors.text : colors.textMuted },
+              { flex: 1, color: value ? c.text : c.textMuted },
             ]}
             numberOfLines={1}
           >
             {value ? formatDateToSpanish(value) : placeholder}
           </Text>
-          <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+          <Ionicons name="chevron-down" size={16} color={c.textMuted} />
         </TouchableOpacity>
         <DatePickerModal
           visible={modalVisible}
@@ -439,13 +442,13 @@ export const DateField: React.FC<DateFieldProps> = ({
 
   return (
     <View style={{ marginBottom: 12 }}>
-      {label && <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{label}</Text>}
+      {label && <Text style={[styles.fieldLabel, { color: c.textSecondary }]}>{label}</Text>}
       <TouchableOpacity
         style={[
           styles.fieldTouch,
           {
-            backgroundColor: colors.surfaceAlt,
-            borderColor: colors.border,
+            backgroundColor: c.surfaceAlt,
+            borderColor: c.border,
             borderRadius: 14,
             minHeight: 44,
           },
@@ -453,18 +456,18 @@ export const DateField: React.FC<DateFieldProps> = ({
         onPress={() => setModalVisible(true)}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-          <Ionicons name="calendar-outline" size={18} color={colors.primary} />
+          <Ionicons name="calendar-outline" size={18} color={c.primary} />
           <Text
             style={[
               styles.fieldText,
-              { color: value ? colors.text : colors.textMuted },
+              { color: value ? c.text : c.textMuted },
             ]}
             numberOfLines={1}
           >
             {value ? formatDateToSpanish(value) : placeholder}
           </Text>
         </View>
-        <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+        <Ionicons name="chevron-down" size={16} color={c.textMuted} />
       </TouchableOpacity>
 
       <DatePickerModal
