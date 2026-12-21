@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, type AppStateStatus, Modal, Text } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -20,6 +20,7 @@ import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
 import { UndoProvider } from '../src/context/UndoContext';
 import { AppearanceProvider } from '../src/ui/appearance';
 import { GameProvider } from '../src/game/GameContext';
+import { LevelUpSheet, XpToast } from '../src/ui/game';
 import { PrivacyProvider, UnlockScreen } from '../src/ui/features';
 import { BottomSheet } from '../src/ui/blocks';
 import { Button, FormInput, FormRow, ListGroup } from '../src/ui/components';
@@ -30,6 +31,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 const BACKGROUND_LOCK_MS = 60_000;
 
 function RootNavigation({ fontsReady }: { fontsReady: boolean }) {
+  const router = useRouter();
   const { isDark } = useTheme();
   const { c } = useUI();
   const { loading, biometricUnlock, securitySettings, privacyMode, setPrivacyMode } = useFinance();
@@ -143,7 +145,10 @@ function RootNavigation({ fontsReady }: { fontsReady: boolean }) {
         <StatusBar style={isDark ? 'light' : 'dark'} />
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="perks" options={{ headerShown: false }} />
         </Stack>
+        <XpToast />
+        <LevelUpSheet onOpenPerks={() => router.push('/perks')} />
 
       <Modal visible={isLocked} animationType="fade" statusBarTranslucent>
         <UnlockScreen

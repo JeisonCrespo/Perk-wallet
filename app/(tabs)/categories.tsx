@@ -65,6 +65,7 @@ import {
   Toggle,
 } from '../../src/ui/components';
 import { BottomSheet, FormLabel } from '../../src/ui/blocks';
+import { AppearanceRow, AppearanceSettings, GameToggleRow } from '../../src/ui/game';
 
 const RECOMMENDED_REMINDER_HOURS = [
   { label: '9:00 a. m. (Mañana)', hour: 9, minute: 0, text: '09:00' },
@@ -155,6 +156,7 @@ export default function SettingsAndCategoriesScreen() {
   const [loginNameInput, setLoginNameInput] = useState('');
   const [loginEmailInput, setLoginEmailInput] = useState('');
   const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [showAppearance, setShowAppearance] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -486,6 +488,8 @@ export default function SettingsAndCategoriesScreen() {
                 <Toggle value={isDark} onChange={() => toggleTheme()} label="Modo oscuro" />
               }
             />
+            <AppearanceRow onPress={() => setShowAppearance(true)} />
+            <GameToggleRow />
             <SettingRow
               icon={CircleDollarSign}
               title="Monedas"
@@ -1008,6 +1012,12 @@ export default function SettingsAndCategoriesScreen() {
               />
             </FormRow>
           </ListGroup>
+        </BottomSheet>
+      ) : null}
+
+      {showAppearance ? (
+        <BottomSheet visible={showAppearance} title="Tema y colores" onClose={() => setShowAppearance(false)}>
+          <AppearanceSettings />
         </BottomSheet>
       ) : null}
 

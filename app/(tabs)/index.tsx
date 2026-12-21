@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
   ArrowLeftRight,
+  Bell,
   Calendar,
   Car,
   Check,
@@ -53,7 +54,6 @@ import { formatMoneyFit, parseMoneyInput } from '../../src/utils/money';
 import { getRunway } from '../../src/utils/runway';
 import { S, T, useUI } from '../../src/ui/theme';
 import {
-  Avatar,
   BannerBox,
   Button,
   Card,
@@ -65,7 +65,6 @@ import {
   EmptyStateCard,
   FormInput,
   FormRow,
-  GreetingHeader,
   HeroAmount,
   IconButton,
   IconTile,
@@ -96,6 +95,13 @@ import {
   TransactionItem,
 } from '../../src/ui/blocks';
 import { ActionList, EmptyState, GoalCard, PrivacyEye, usePrivacy } from '../../src/ui/features';
+import {
+  GameGreetingHeader,
+  LevelBar,
+  MissionsCard,
+  NextUnlockCard,
+  XpStrip,
+} from '../../src/ui/game';
 import { useUndo } from '../../src/context/UndoContext';
 import { hapticSuccess } from '../../src/utils/haptics';
 
@@ -649,21 +655,37 @@ export default function DashboardScreen() {
         ListHeaderComponent={
           <View style={{ marginBottom: S.headerGap }}>
             <Stack gap={S.section}>
-            <GreetingHeader
-              name={userProfile.name.trim()}
-              initial={(userProfile.name.trim() || 'P').charAt(0).toUpperCase()}
-              avatar={
-                userProfile.avatarUri ? (
-                  <Avatar
-                    uri={userProfile.avatarUri}
-                    initial={(userProfile.name.trim() || 'P').charAt(0).toUpperCase()}
+            <GameGreetingHeader
+              name={userProfile.name.trim() || 'Hola'}
+              avatarUri={userProfile.avatarUri}
+              onPressAvatar={() => router.push('/perks')}
+              right={
+                <View style={{ position: 'relative' }}>
+                  <IconButton
+                    icon={Bell}
+                    label="Notificaciones"
+                    onPress={() => router.push('/(tabs)/categories')}
                   />
-                ) : undefined
+                  {dueRecurring.length > 0 ? (
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        top: 10,
+                        right: 11,
+                        width: 10,
+                        height: 10,
+                        borderRadius: 5,
+                        backgroundColor: c.warning,
+                        borderWidth: 2,
+                        borderColor: c.surface,
+                      }}
+                    />
+                  ) : null}
+                </View>
               }
-              hasAlert={dueRecurring.length > 0}
-              onPressProfile={() => router.push('/(tabs)/categories')}
-              onPressBell={() => router.push('/(tabs)/categories')}
             />
+            <LevelBar onPress={() => router.push('/perks')} />
 
             <BalanceCard
               label="Saldo disponible"
@@ -751,6 +773,8 @@ export default function DashboardScreen() {
               );
             })()}
 
+            <MissionsCard />
+
             {dueRecurring.length > 0 ? (
               <Section
                 header={
@@ -785,6 +809,7 @@ export default function DashboardScreen() {
                     />
                   );
                 })}
+                <XpStrip text="+15 XP si confirmas a tiempo" />
               </Section>
             ) : null}
 
@@ -839,6 +864,8 @@ export default function DashboardScreen() {
                 })}
               </Section>
             ) : null}
+
+            <NextUnlockCard onPress={() => router.push('/perks')} />
 
             <Section
               header={

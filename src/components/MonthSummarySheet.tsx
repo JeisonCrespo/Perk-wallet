@@ -6,6 +6,8 @@ import { SmartIcon } from './BrandIcon';
 import { BottomSheet } from '../ui/blocks';
 import { Button, IconTile } from '../ui/components';
 import { MonthSummary, usePrivacy } from '../ui/features';
+import { useGame } from '../game/GameContext';
+import { XpStrip } from '../ui/game';
 
 const MONTH_NAMES_LOWER = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -51,6 +53,7 @@ export function MonthSummarySheet({
     isOwnSavingsAccount,
   } = useFinance();
   const { mask } = usePrivacy();
+  const { xpThisMonth, level } = useGame();
   const cur = userProfile.currency || 'USD';
 
   const summary = useMemo(() => {
@@ -194,6 +197,7 @@ export function MonthSummarySheet({
         ant={summary.ant}
         goals={summary.goals}
       />
+      <XpStrip text={`+${xpThisMonth} XP este mes · Nivel ${level.level}`} />
     </BottomSheet>
   );
 }
