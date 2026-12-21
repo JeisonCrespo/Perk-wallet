@@ -41,6 +41,9 @@
           }
         }
       ]
-    ]
+    ],
+    "extra": {
+      "googleWebClientId": "PEGAR_AQUI_EL_WEB_CLIENT_ID.apps.googleusercontent.com"
+    }
   }
 }

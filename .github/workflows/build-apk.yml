@@ -57,6 +57,10 @@ jobs:
         working-directory: ./android
         run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
 
+      - name: Mostrar SHA-1 de la firma (para Google Cloud)
+        working-directory: ./android
+        run: ./gradlew signingReport --no-daemon | grep -E "Variant|SHA1" | head -20
+
       - name: Compilar archivo AAB Release (solo con workflow_dispatch aab=true)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.aab == true }}
         working-directory: ./android

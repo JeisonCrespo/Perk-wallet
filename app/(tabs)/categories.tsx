@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { Alert, Linking, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { Alert, Linking, Modal, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -35,12 +35,10 @@ import { hapticSuccess } from '../../src/utils/haptics';
 import { localDateKey } from '../../src/utils/dates';
 import { CurrencyOption, POPULAR_CURRENCIES } from '../../src/constants/currencies';
 import { CATEGORY_COLOR_PALETTE } from '../../src/constants/palette';
-import { formatRelativeBackup, formatTime12h } from '../../src/utils/formatters';
+import { formatTime12h } from '../../src/utils/formatters';
 import { useTheme } from '../../src/context/ThemeContext';
 import { R, S, T, useUI } from '../../src/ui/theme';
 import {
-  Avatar,
-  Badge,
   BannerBox,
   Button,
   Card,
@@ -66,6 +64,12 @@ import {
 } from '../../src/ui/components';
 import { BottomSheet, FormLabel } from '../../src/ui/blocks';
 import { AppearanceRow, AppearanceSettings, GameToggleRow } from '../../src/ui/game';
+import {
+  DriveBackupSection,
+  GoogleAccountCard,
+  GoogleSignOutRow,
+  WelcomeGoogle,
+} from '../../src/ui/account';
 
 const RECOMMENDED_REMINDER_HOURS = [
   { label: '9:00 a. m. (Mañana)', hour: 9, minute: 0, text: '09:00' },
@@ -86,23 +90,16 @@ export default function SettingsAndCategoriesScreen() {
     resetToZero,
     exportBackupJson,
     importBackupJson,
-    lastDriveBackupAt,
     recordDriveBackupTimestamp,
-    isDriveConnected,
-    driveEmail,
-    connectGoogleDrive,
-    disconnectGoogleDrive,
-    autoDriveBackupEnabled,
-    toggleAutoDriveBackup,
     setHasCompletedOnboarding,
+    welcomeSeen,
+    markWelcomeSeen,
     userProfile,
     updateUserProfile,
     securitySettings,
     updateSecuritySettings,
     biometricUnlock,
     setBiometricUnlock,
-    logoutUser,
-    loginUser,
   } = useFinance();
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -118,13 +115,9 @@ export default function SettingsAndCategoriesScreen() {
   const [showSecurityModal, setShowSecurityModal] = useState(false);
   const [showDailyReminderModal, setShowDailyReminderModal] = useState(false);
   const [showCategoriesModal, setShowCategoriesModal] = useState(false);
-  const [showBackupModal, setShowBackupModal] = useState(false);
   const [showExportCsvModal, setShowExportCsvModal] = useState(false);
   const [showRestoreJsonModal, setShowRestoreJsonModal] = useState(false);
-  const [showDriveEmailModal, setShowDriveEmailModal] = useState(false);
-  const [driveEmailInput, setDriveEmailInput] = useState('');
   const [showOnboardingModal, setShowOnboardingModal] = useState(false);
-  const [showLoginModal, setShowLoginModal] = useState(false);
 
   const [currencySearch, setCurrencySearch] = useState('');
 
@@ -153,8 +146,6 @@ export default function SettingsAndCategoriesScreen() {
     userProfile.dailyReminderTime ? userProfile.dailyReminderTime.split(':')[1] : '00'
   );
 
-  const [loginNameInput, setLoginNameInput] = useState('');
-  const [loginEmailInput, setLoginEmailInput] = useState('');
   const [biometricAvailable, setBiometricAvailable] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
 
@@ -302,7 +293,6 @@ export default function SettingsAndCategoriesScreen() {
       await importBackupJson(backupJsonInput);
       setBackupJsonInput('');
       setShowRestoreJsonModal(false);
-      setShowBackupModal(false);
       Alert.alert(
         'Respaldo restaurado',
         'Tus cuentas, movimientos, préstamos, metas y categorías fueron restaurados.'
@@ -344,42 +334,6 @@ export default function SettingsAndCategoriesScreen() {
     }
     const formatted = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
     await handleSaveReminderTime(h, m, formatted);
-  };
-
-  const handleOpenDriveConnect = () => {
-    setDriveEmailInput(
-      driveEmail ||
-        (userProfile.email && !userProfile.email.includes('ejemplo.com') ? userProfile.email : '')
-    );
-    setShowDriveEmailModal(true);
-  };
-
-  const handleSaveDriveEmail = async () => {
-    const clean = driveEmailInput.trim();
-    if (!clean) {
-      Alert.alert('Correo requerido', 'Por favor ingresa tu cuenta de Google.');
-      return;
-    }
-    await connectGoogleDrive(clean);
-    setShowDriveEmailModal(false);
-    Alert.alert('Google Drive conectado', `Cuenta vinculada: ${clean}.`);
-  };
-
-  const handleDisconnectDrive = () => {
-    Alert.alert(
-      'Cerrar sesión de Google Drive',
-      '¿Deseas desvincular Google Drive?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Cerrar sesión',
-          style: 'destructive',
-          onPress: async () => {
-            await disconnectGoogleDrive();
-          },
-        },
-      ]
-    );
   };
 
   const handleResetZero = () => {
@@ -429,29 +383,6 @@ export default function SettingsAndCategoriesScreen() {
     );
   };
 
-  const handleToggleLogout = () => {
-    if (userProfile.isLogged) {
-      Alert.alert(
-        'Cerrar sesión',
-        '¿Deseas cerrar sesión? Tus datos locales permanecerán guardados en este dispositivo.',
-        [
-          { text: 'Cancelar', style: 'cancel' },
-          {
-            text: 'Cerrar sesión',
-            style: 'destructive',
-            onPress: async () => {
-              await logoutUser();
-            },
-          },
-        ]
-      );
-    } else {
-      setLoginNameInput('');
-      setLoginEmailInput('');
-      setShowLoginModal(true);
-    }
-  };
-
   const currencySummary = [
     userProfile.currency || 'USD',
     ...(userProfile.secondaryCurrencies || []),
@@ -462,22 +393,10 @@ export default function SettingsAndCategoriesScreen() {
       <Screen scrollRef={scrollRef}>
         <ScreenHeader title="Ajustes" />
 
-        <Card padding={16} radius={R.cardLg}>
-          <ListRow
-            left={
-              <Avatar
-                uri={userProfile.avatarUri}
-                initial={(userProfile.name.trim() || 'P').charAt(0).toUpperCase()}
-                size={52}
-              />
-            }
-            title={userProfile.name.trim() || (userProfile.isLogged ? 'Tu perfil' : 'Invitado')}
-            subtitle={userProfile.isLogged ? 'Editar perfil y correo' : 'Toca para editar perfil'}
-            chevron
-            minHeight={52}
-            onPress={handleOpenEditProfile}
-          />
-        </Card>
+        <GoogleAccountCard
+          onOpenPerks={() => router.push('/perks')}
+          onEditProfile={handleOpenEditProfile}
+        />
 
         <Section header={<Overline>Preferencias</Overline>}>
           <ListGroup>
@@ -524,7 +443,36 @@ export default function SettingsAndCategoriesScreen() {
           </ListGroup>
         </Section>
 
-        <Section header={<Overline>Seguridad y respaldo</Overline>}>
+        <DriveBackupSection />
+
+        <Section header={<Overline>Respaldo en archivo</Overline>}>
+          <ListGroup>
+            <SettingRow
+              icon={Cloud}
+              tone="info"
+              title="Exportar respaldo"
+              subtitle="Archivo JSON local para guardar o compartir"
+              chevron
+              onPress={handleBackupToGoogleDrive}
+            />
+            <SettingRow
+              icon={RotateCcw}
+              title="Importar respaldo"
+              subtitle="Restaurar datos desde texto o archivo JSON"
+              chevron
+              onPress={() => setShowRestoreJsonModal(true)}
+            />
+            <SettingRow
+              icon={FileDown}
+              title="Exportar movimientos"
+              subtitle="Archivo CSV para Excel"
+              chevron
+              onPress={() => setShowExportCsvModal(true)}
+            />
+          </ListGroup>
+        </Section>
+
+        <Section header={<Overline>Seguridad</Overline>}>
           <ListGroup>
             <SettingRow
               icon={Lock}
@@ -562,34 +510,7 @@ export default function SettingsAndCategoriesScreen() {
                 />
               </View>
             ) : null}
-            <SettingRow
-              icon={Cloud}
-              tone="info"
-              title="Google Drive"
-              subtitle={
-                isDriveConnected
-                  ? lastDriveBackupAt
-                    ? `Conectado · último respaldo ${formatRelativeBackup(lastDriveBackupAt)}`
-                    : `Conectado (${driveEmail || userProfile.email})`
-                  : 'Desconectado · toca para gestionar'
-              }
-              subtitleColor={isDriveConnected ? c.primary : undefined}
-              chevron
-              onPress={() => setShowBackupModal(true)}
-            />
-            <SettingRow
-              icon={FileDown}
-              title="Exportar movimientos"
-              subtitle="Archivo CSV para Excel"
-              chevron
-              onPress={() => setShowExportCsvModal(true)}
-            />
-            <SettingRow
-              icon={RotateCcw}
-              title="Restaurar copia"
-              chevron
-              onPress={() => setShowRestoreJsonModal(true)}
-            />
+            <GoogleSignOutRow />
           </ListGroup>
         </Section>
 
@@ -603,14 +524,6 @@ export default function SettingsAndCategoriesScreen() {
             <SettingRow title="Borrar todos mis datos" danger onPress={handleResetZero} />
           </ListGroup>
         </Section>
-
-        <ListGroup>
-          <SettingRow
-            title={userProfile.isLogged ? 'Cerrar sesión' : 'Iniciar sesión / Sincronizar'}
-            danger={userProfile.isLogged}
-            onPress={handleToggleLogout}
-          />
-        </ListGroup>
 
         {__DEV__ ? (
           <Section header={<Overline>Desarrollo</Overline>}>
@@ -782,82 +695,6 @@ export default function SettingsAndCategoriesScreen() {
         </BottomSheet>
       ) : null}
 
-      {/* Hoja inferior: Copia de Seguridad y Google Drive */}
-      {showBackupModal ? (
-        <BottomSheet
-          visible={showBackupModal}
-          title="Google Drive y respaldo"
-          onClose={() => setShowBackupModal(false)}
-        >
-          {lastDriveBackupAt ? (
-            <Badge label={`Último respaldo: ${lastDriveBackupAt}`} tone="primary" />
-          ) : null}
-          <Card alt style={{ gap: 10 }}>
-            <Text style={[T.cardTitle, { color: c.text }]}>
-              {isDriveConnected
-                ? `Conectado: ${driveEmail || userProfile.email}`
-                : 'Google Drive desconectado'}
-            </Text>
-            <Text style={[T.caption, { color: c.textSecondary }]}>
-              El archivo JSON se guarda en la carpeta PerkWallet_Respaldos para subirlo a Drive.
-            </Text>
-            {isDriveConnected ? (
-              <Button
-                label="Desconectar Google Drive"
-                variant="danger"
-                onPress={handleDisconnectDrive}
-              />
-            ) : (
-              <Button label="Conectar cuenta de Google" onPress={handleOpenDriveConnect} />
-            )}
-          </Card>
-
-          <ListGroup>
-            <SettingRow
-              title="Copia automática"
-              subtitle="Respaldar al iniciar y salir de la app"
-              right={
-                <Toggle
-                  value={autoDriveBackupEnabled}
-                  onChange={toggleAutoDriveBackup}
-                  label="Copia automática"
-                />
-              }
-            />
-          </ListGroup>
-
-          <Button label="Crear copia de seguridad" icon={Cloud} onPress={handleBackupToGoogleDrive} />
-          <Button
-            label="Restaurar desde archivo JSON"
-            icon={RotateCcw}
-            variant="secondary"
-            onPress={() => setShowRestoreJsonModal(true)}
-          />
-        </BottomSheet>
-      ) : null}
-
-      {/* Hoja inferior: Conectar correo Drive */}
-      {showDriveEmailModal ? (
-        <BottomSheet
-          visible={showDriveEmailModal}
-          title="Conectar cuenta de Google"
-          onClose={() => setShowDriveEmailModal(false)}
-          footer={<Button label="Conectar cuenta" onPress={handleSaveDriveEmail} />}
-        >
-          <ListGroup>
-            <FormRow label="Correo">
-              <FormInput
-                placeholder="tucorreo@gmail.com"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                value={driveEmailInput}
-                onChangeText={setDriveEmailInput}
-              />
-            </FormRow>
-          </ListGroup>
-        </BottomSheet>
-      ) : null}
-
       {/* Hoja inferior: Restaurar JSON */}
       {showRestoreJsonModal ? (
         <BottomSheet
@@ -977,44 +814,6 @@ export default function SettingsAndCategoriesScreen() {
         </BottomSheet>
       ) : null}
 
-      {/* Hoja inferior: Iniciar Sesión */}
-      {showLoginModal ? (
-        <BottomSheet
-          visible={showLoginModal}
-          title="Iniciar sesión"
-          onClose={() => setShowLoginModal(false)}
-          footer={
-            <Button
-              label="Entrar"
-              onPress={async () => {
-                if (!loginNameInput.trim()) return;
-                await loginUser(loginNameInput.trim(), loginEmailInput.trim());
-                setShowLoginModal(false);
-              }}
-            />
-          }
-        >
-          <ListGroup>
-            <FormRow label="Nombre">
-              <FormInput
-                placeholder="Tu nombre"
-                value={loginNameInput}
-                onChangeText={setLoginNameInput}
-              />
-            </FormRow>
-            <FormRow label="Correo">
-              <FormInput
-                placeholder="correo@ejemplo.com"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                value={loginEmailInput}
-                onChangeText={setLoginEmailInput}
-              />
-            </FormRow>
-          </ListGroup>
-        </BottomSheet>
-      ) : null}
-
       {showAppearance ? (
         <BottomSheet visible={showAppearance} title="Tema y colores" onClose={() => setShowAppearance(false)}>
           <AppearanceSettings />
@@ -1026,8 +825,14 @@ export default function SettingsAndCategoriesScreen() {
         onClose={() => setShowExportCsvModal(false)}
       />
 
+      {showOnboardingModal && !welcomeSeen ? (
+        <Modal visible animationType="fade" statusBarTranslucent>
+          <WelcomeGoogle onDone={() => { void markWelcomeSeen(); }} />
+        </Modal>
+      ) : null}
+
       <OnboardingView
-        visible={showOnboardingModal}
+        visible={showOnboardingModal && welcomeSeen}
         onFinish={() => setShowOnboardingModal(false)}
       />
     </>

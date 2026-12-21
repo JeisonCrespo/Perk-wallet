@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import {
   Alert,
+  Modal,
   Pressable,
   SectionList,
   Text,
@@ -44,6 +45,7 @@ import { SmartIcon } from '../../src/components/BrandIcon';
 import { AccountSelectorField, CategorySelectorField } from '../../src/components/PickerModal';
 import { DateField, DatePickerModal } from '../../src/components/DatePickerModal';
 import { OnboardingView } from '../../src/components/OnboardingView';
+import { WelcomeGoogle } from '../../src/ui/account';
 import { localDateKey } from '../../src/utils/dates';
 import { CalendarHistorySheet } from '../../src/components/CalendarHistorySheet';
 import { MonthSummarySheet, getPreviousYearMonth } from '../../src/components/MonthSummarySheet';
@@ -213,6 +215,8 @@ export default function DashboardScreen() {
     updateUserProfile,
     hasCompletedOnboarding,
     setHasCompletedOnboarding,
+    welcomeSeen,
+    markWelcomeSeen,
     lastMonthSummary,
     markMonthSummaryShown,
   } = useFinance();
@@ -1603,8 +1607,14 @@ export default function DashboardScreen() {
         }}
       />
 
+      {!loading && !hasCompletedOnboarding && !welcomeSeen ? (
+        <Modal visible animationType="fade" statusBarTranslucent>
+          <WelcomeGoogle onDone={() => { void markWelcomeSeen(); }} />
+        </Modal>
+      ) : null}
+
       <OnboardingView
-        visible={!hasCompletedOnboarding || showOnboardingModal}
+        visible={(!hasCompletedOnboarding && welcomeSeen) || showOnboardingModal}
         onFinish={() => {
           setShowOnboardingModal(false);
           setHasCompletedOnboarding(true);

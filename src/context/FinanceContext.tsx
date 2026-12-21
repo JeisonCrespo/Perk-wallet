@@ -27,6 +27,9 @@ import { hapticSuccess } from '../utils/haptics';
 import { localDateKey, localMonthKey } from '../utils/dates';
 import { awardXp, clearXpEvents, getCachedXpEvents, importXpEvents } from '../game/engine';
 import type { XpEvent } from '../game/rules';
+import { isGoogleAvailable } from '../services/googleAuth';
+import { autoDriveBackupIfDue } from '../services/googleDrive';
+import { withXp } from '../services/useGoogleAccount';
 
 export interface AppBackupPayload {
   version: number;
@@ -228,12 +231,14 @@ interface FinanceContextType {
   privacyMode: boolean;
   lastMonthSummary: string;
   hasCompletedOnboarding: boolean;
+  welcomeSeen: boolean;
   updateUserProfile: (profile: Partial<UserProfile>) => Promise<void>;
   updateSecuritySettings: (settings: Partial<SecuritySettings>) => Promise<void>;
   setBiometricUnlock: (enabled: boolean) => Promise<void>;
   setPrivacyMode: (enabled: boolean) => Promise<void>;
   markMonthSummaryShown: (yearMonth: string) => Promise<void>;
   setHasCompletedOnboarding: (completed: boolean) => Promise<void>;
+  markWelcomeSeen: () => Promise<void>;
   loginUser: (name: string, email: string) => Promise<void>;
   logoutUser: () => Promise<void>;
   // Respaldo, Google Drive y Reinicio
@@ -292,6 +297,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [privacyMode, setPrivacyModeState] = useState(false);
   const [lastMonthSummary, setLastMonthSummaryState] = useState('');
   const [hasCompletedOnboarding, setHasCompletedOnboardingState] = useState(true);
+  const [welcomeSeen, setWelcomeSeenState] = useState(false);
   const confirmingRecIdsRef = useRef(new Set<string>());
 
   const refreshAll = useCallback(async () => {
@@ -376,6 +382,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (onboardingRaw !== undefined) {
         setHasCompletedOnboardingState(onboardingRaw === '1' || onboardingRaw === 'true');
       }
+
+      const welcomeRaw = settingsMap.get('welcome_seen');
+      setWelcomeSeenState(welcomeRaw === '1' || welcomeRaw === 'true');
 
       // Aplicar transacciones programadas cuya fecha ya llegó (date <= hoy)
       const todayStr = localDateKey();
@@ -1145,6 +1154,14 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       [completed ? '1' : '0']
     );
   };
+
+  const markWelcomeSeen = useCallback(async () => {
+    setWelcomeSeenState(true);
+    const db = await getDb();
+    await db.runAsync(
+      "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('welcome_seen', '1')"
+    );
+  }, []);
 
   const loginUser = async (name: string, email: string) => {
     await updateUserProfile({
@@ -2350,6 +2367,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       DELETE FROM loans;
       DELETE FROM installment_debts;
     `);
+    await db.runAsync("DELETE FROM app_settings WHERE key = 'welcome_seen'");
+    setWelcomeSeenState(false);
     await seedDefaultCategoriesOnly(db);
     await clearXpEvents();
     await refreshAll();
@@ -2594,12 +2613,17 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           encoding: FileSystem.EncodingType.UTF8,
         });
       }
-      await recordDriveBackupTimestamp();
+      if (isDriveConnected && isGoogleAvailable()) {
+        const at = await autoDriveBackupIfDue(withXp(exportBackupJson()), lastDriveBackupAt);
+        if (at) await recordDriveBackupTimestamp();
+      } else {
+        await recordDriveBackupTimestamp();
+      }
       void awardXp('backup', localDateKey());
     } catch (err) {
       console.log('Silent auto backup skipped:', err);
     }
-  }, [exportBackupJson]);
+  }, [exportBackupJson, isDriveConnected, lastDriveBackupAt, recordDriveBackupTimestamp]);
 
   // Auto-backup al iniciar la app o al pasar a segundo plano / salir
   useEffect(() => {
@@ -2748,12 +2772,14 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       privacyMode,
       lastMonthSummary,
       hasCompletedOnboarding,
+      welcomeSeen,
       updateUserProfile,
       updateSecuritySettings,
       setBiometricUnlock,
       setPrivacyMode,
       markMonthSummaryShown,
       setHasCompletedOnboarding,
+      markWelcomeSeen,
       loginUser,
       logoutUser,
       isDriveConnected,
@@ -2797,12 +2823,14 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       privacyMode,
       lastMonthSummary,
       hasCompletedOnboarding,
+      welcomeSeen,
       isDriveConnected,
       driveEmail,
       autoDriveBackupEnabled,
       refreshAll,
       setPrivacyMode,
       markMonthSummaryShown,
+      markWelcomeSeen,
     ]
   );
 
