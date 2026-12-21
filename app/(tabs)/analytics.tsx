@@ -10,6 +10,7 @@ import { CategoryBreakdown } from '../../src/types/finance';
 import { formatMoney } from '../../src/constants/currencies';
 import { formatMoneyWhole, pluralCount, shortName, signed } from '../../src/utils/formatters';
 import { getRunway } from '../../src/utils/runway';
+import { localDateKey } from '../../src/utils/dates';
 import { CATEGORY_COLOR_PALETTE, DEFAULT_CATEGORY_COLOR } from '../../src/constants/palette';
 import { S, T, useUI } from '../../src/ui/theme';
 import {
@@ -130,7 +131,7 @@ export default function AnalyticsAndBudgetsScreen() {
     [balanceAccounts]
   );
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDateKey();
 
   const availableMonths = useMemo(() => {
     const set = new Set<string>();

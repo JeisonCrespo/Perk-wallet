@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, FONTS } from '../context/ThemeContext';
+import { localDateKey } from '../utils/dates';
 
 const MONTH_NAMES = [
   'Enero',
@@ -73,21 +74,21 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
   const [currentYear, setCurrentYear] = useState(initialDate.getFullYear());
   const [currentMonth, setCurrentMonth] = useState(initialDate.getMonth());
   const [selectedDateStr, setSelectedDateStr] = useState(
-    date || new Date().toISOString().split('T')[0]
+    date || localDateKey()
   );
 
   useEffect(() => {
     if (visible) {
-      const parts = (date || new Date().toISOString().split('T')[0]).split('-').map(Number);
+      const parts = (date || localDateKey()).split('-').map(Number);
       if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
         setCurrentYear(parts[0]);
         setCurrentMonth(parts[1] - 1);
-        setSelectedDateStr(date || new Date().toISOString().split('T')[0]);
+        setSelectedDateStr(date || localDateKey());
       }
     }
   }, [visible, date]);
 
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr = useMemo(() => localDateKey(), []);
 
   // Navegación meses
   const handlePrevMonth = () => {

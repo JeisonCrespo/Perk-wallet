@@ -43,6 +43,7 @@ import { SmartIcon } from '../../src/components/BrandIcon';
 import { AccountSelectorField, CategorySelectorField } from '../../src/components/PickerModal';
 import { DateField, DatePickerModal } from '../../src/components/DatePickerModal';
 import { OnboardingView } from '../../src/components/OnboardingView';
+import { localDateKey } from '../../src/utils/dates';
 import { CalendarHistorySheet } from '../../src/components/CalendarHistorySheet';
 import { MonthSummarySheet, getPreviousYearMonth } from '../../src/components/MonthSummarySheet';
 import { computeGoalMetrics } from '../../src/utils/goalMetrics';
@@ -299,7 +300,7 @@ export default function DashboardScreen() {
     const d = new Date();
     return { year: d.getFullYear(), month: d.getMonth() };
   });
-  const [selectedCalDate, setSelectedCalDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [selectedCalDate, setSelectedCalDate] = useState(() => localDateKey());
 
   const sortedAccountsForSelection = useMemo(() => {
     const curAccounts = accounts.filter((a) => (a.currency || 'USD') === cur);
@@ -309,11 +310,16 @@ export default function DashboardScreen() {
     return [...ownActive, ...ownSavings, ...otherPeople];
   }, [accounts, cur, isOtherPersonAccount, isOwnSavingsAccount]);
 
-  const today = new Date().toISOString().split('T')[0];
+  const hasOtherMoney = useMemo(
+    () => accounts.some((a) => (a.currency || 'USD') === cur && isOtherPersonAccount(a)),
+    [accounts, cur, isOtherPersonAccount]
+  );
+
+  const today = localDateKey();
   const yesterday = useMemo(() => {
     const d = new Date();
     d.setDate(d.getDate() - 1);
-    return d.toISOString().split('T')[0];
+    return localDateKey(d);
   }, []);
   const [txDate, setTxDate] = useState(today);
 
@@ -713,13 +719,15 @@ export default function DashboardScreen() {
                 label="Mis ahorros"
                 value={mask(formatMoneyWhole(ownSavingsBalance, cur))}
               />
-              <StatTile
-                label="Dinero ajeno"
-                labelIcon={hideOtherMoney ? EyeOff : Eye}
-                value={hideOtherMoney ? '••••' : mask(formatMoneyWhole(otherPeopleTotalBalance, cur))}
-                valueColor={c.warning}
-                onPress={toggleHideOtherMoney}
-              />
+              {hasOtherMoney ? (
+                <StatTile
+                  label="Dinero ajeno"
+                  labelIcon={hideOtherMoney ? EyeOff : Eye}
+                  value={hideOtherMoney ? '••••' : mask(formatMoneyWhole(otherPeopleTotalBalance, cur))}
+                  valueColor={c.warning}
+                  onPress={toggleHideOtherMoney}
+                />
+              ) : null}
               <StatTile
                 label="Patrimonio"
                 value={mask(formatMoneyWhole(netWorthBalance, cur))}

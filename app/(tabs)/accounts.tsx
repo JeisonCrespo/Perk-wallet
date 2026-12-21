@@ -28,6 +28,7 @@ import { useTheme } from '../../src/context/ThemeContext';
 import { formatMoney } from '../../src/constants/currencies';
 import { formatMoneyWhole, pluralCount } from '../../src/utils/formatters';
 import { DEFAULT_ACCOUNT_COLOR, DEFAULT_CREDIT_COLOR } from '../../src/constants/palette';
+import { localDateKey } from '../../src/utils/dates';
 import { S, T, useUI } from '../../src/ui/theme';
 import {
   Amount,
@@ -339,7 +340,7 @@ export default function AccountsScreen() {
       amount: amt,
       fee: feeVal,
       description: transferNote.trim() || undefined,
-      date: new Date().toISOString().split('T')[0],
+      date: localDateKey(),
     });
     setShowTransferModal(false);
   };

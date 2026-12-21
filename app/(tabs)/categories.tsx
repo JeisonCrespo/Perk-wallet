@@ -32,6 +32,7 @@ import { OnboardingView } from '../../src/components/OnboardingView';
 import { ExportCsvSheet } from '../../src/components/ExportCsvSheet';
 import { ProfileModal } from '../../src/components/ProfileModal';
 import { hapticSuccess } from '../../src/utils/haptics';
+import { localDateKey } from '../../src/utils/dates';
 import { CurrencyOption, POPULAR_CURRENCIES } from '../../src/constants/currencies';
 import { CATEGORY_COLOR_PALETTE } from '../../src/constants/palette';
 import { formatRelativeBackup, formatTime12h } from '../../src/utils/formatters';
@@ -257,7 +258,7 @@ export default function SettingsAndCategoriesScreen() {
     try {
       const json = exportBackupJson();
       const now = new Date();
-      const today = now.toISOString().split('T')[0];
+      const today = localDateKey(now);
       const timeStr = `${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}`;
       const baseDir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
 

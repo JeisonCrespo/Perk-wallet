@@ -6,6 +6,7 @@ import {
   Transaction,
   RecurrenceFrequency,
 } from '../types/finance';
+import { localDateKey } from '../utils/dates';
 
 let dbInstance: SQLite.SQLiteDatabase | null = null;
 
@@ -375,7 +376,7 @@ async function seedInitialData(db: SQLite.SQLiteDatabase): Promise<void> {
   );
 
   // Préstamo de ejemplo
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDateKey();
   await db.runAsync(
     `INSERT INTO loans (id, person_name, direction, total_amount, paid_amount, notes, date, is_settled)
      VALUES ('loan-1', 'Carlos (Zelle)', 'lent', 150, 50, 'Préstamo para arreglo del carro', ?, 0)`,

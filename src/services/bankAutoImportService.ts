@@ -1,4 +1,5 @@
 import { BankAccount } from '../types/finance';
+import { localDateKey } from '../utils/dates';
 
 export interface ParsedBankMovement {
   description: string;
@@ -144,7 +145,7 @@ export function autoDetectCategoryId(text: string, type: 'expense' | 'income'): 
  * Normaliza fechas de EE. UU. (MM/DD/YYYY o YYYY-MM-DD) al formato YYYY-MM-DD
  */
 function normalizeUSDate(rawDate?: string): string {
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDateKey();
   if (!rawDate) return today;
   const clean = rawDate.trim().replace(/["']/g, '');
 
@@ -177,7 +178,7 @@ export function parseBankAlertsOrCsv(rawText: string): ParsedBankMovement[] {
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDateKey();
 
   for (const line of lines) {
     // Ignorar encabezados de CSV comunes en Chase / Wells Fargo / Truist

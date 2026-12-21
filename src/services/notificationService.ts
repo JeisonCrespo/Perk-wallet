@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { BankAccount, InstallmentDebt, LoanRecord, RecurringItem } from '../types/finance';
 import { formatMoney } from '../constants/currencies';
+import { localDateKey } from '../utils/dates';
 
 const SHORT_MONTHS_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
@@ -278,7 +279,7 @@ export async function syncAllNotifications(
         // Intento con fecha actual + 15 días o 30 días
         const d = new Date();
         d.setDate(d.getDate() + 15);
-        targetDateStr = d.toISOString().split('T')[0];
+        targetDateStr = localDateKey(d);
       }
 
       const parts = targetDateStr.split('-').map(Number);

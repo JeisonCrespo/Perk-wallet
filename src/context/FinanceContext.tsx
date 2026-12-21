@@ -24,6 +24,7 @@ import {
 import { syncRecurringNotifications, syncAllNotifications, scheduleDailyExpenseReminder } from '../services/notificationService';
 import { matchAccountForAlert, parseBankAlertsOrCsv } from '../services/bankAutoImportService';
 import { hapticSuccess } from '../utils/haptics';
+import { localDateKey, localMonthKey } from '../utils/dates';
 
 export interface AppBackupPayload {
   version: number;
@@ -374,7 +375,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       // Aplicar transacciones programadas cuya fecha ya llegó (date <= hoy)
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = localDateKey();
       const duePendingTx = await db.getAllAsync<any>(
         'SELECT * FROM transactions WHERE is_applied = 0 AND date <= ?',
         [todayStr]
@@ -900,7 +901,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const forgottenExpense = isCredit ? newBalance - oldBal : oldBal - newBalance;
       if (forgottenExpense > 0.009) {
         const txId = `tx-adj-${Date.now()}`;
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = localDateKey();
         await db.runAsync(
           `INSERT INTO transactions (
             id, account_id, category_id, type, amount, fee, description, date, is_from_plaid, is_ant_expense, is_applied
@@ -1157,7 +1158,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const getBudgetSpentAmount = useCallback(
     (budget: MonthlyBudgetItem): number => {
-      const currentYearMonth = new Date().toISOString().slice(0, 7);
+      const currentYearMonth = localMonthKey();
       let catSpent = 0;
       if (budget.categoryId) {
         catSpent = transactions
@@ -1224,7 +1225,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       [deltaAmount, goalId]
     );
     if (deltaAmount > 0) {
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = localDateKey();
       const contribId = `gc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       await db.runAsync(
         `INSERT INTO goal_contributions (id, goal_id, amount, date) VALUES (?, ?, ?, ?)`,
@@ -1419,7 +1420,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // Si indicó cuenta, registrar el movimiento correspondiente (sumando o descontando con su comisión)
     if (fromAccountId) {
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateKey();
       const catSuffix = target.category ? ` (${target.category})` : '';
       if (target.direction === 'lent') {
         // Me devolvieron dinero -> Ingreso a mi cuenta
@@ -1596,7 +1597,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // Si eligió descontarlo de una cuenta bancaria, registra el movimiento automáticamente
     if (fromAccountId) {
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateKey();
       await addTransaction({
         accountId: fromAccountId,
         categoryId: 'cat-shopping',
@@ -1693,7 +1694,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     try { await db.execAsync(`ALTER TABLE transactions ADD COLUMN is_applied INTEGER NOT NULL DEFAULT 1;`); } catch {}
     const id = `tx-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
     const feeVal = tx.fee && tx.fee > 0 ? tx.fee : 0;
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = localDateKey();
     const shouldApplyNow = tx.date <= todayStr;
 
     await db.runAsync(
@@ -1783,7 +1784,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const fromAcc = accounts.find((a) => a.id === fromAccountId);
     const toAcc = accounts.find((a) => a.id === toAccountId);
     const cleanFee = fee > 0 ? fee : 0;
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = localDateKey();
     const shouldApplyNow = date <= todayStr;
 
     const txId = `tx-transfer-${Date.now()}`;
@@ -1994,7 +1995,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ? updated.isAntExpense
         : updated.categoryId === 'cat-ant' || Boolean(target.isAntExpense);
     const finalDate = updated.date.trim() || target.date;
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = localDateKey();
     const shouldApplyNow = finalDate <= todayStr;
 
     await db.runAsync(
@@ -2175,7 +2176,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       const finalAmount = customAmount !== undefined ? customAmount : item.amount;
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateKey();
 
       await addTransaction({
         accountId: item.accountId,

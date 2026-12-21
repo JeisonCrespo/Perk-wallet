@@ -38,6 +38,7 @@ import { BRAND_PRESETS, GENERAL_ICONS, SmartIcon } from '../../src/components/Br
 import { AccountSelectorField, CategorySelectorField } from '../../src/components/PickerModal';
 import { DateField } from '../../src/components/DatePickerModal';
 import { formatMoney } from '../../src/constants/currencies';
+import { localDateKey } from '../../src/utils/dates';
 import { formatMoneyWhole, pluralCount } from '../../src/utils/formatters';
 import {
   BNPL_PLATFORMS,
@@ -261,7 +262,7 @@ export default function ControlScreen() {
   const [amount, setAmount] = useState('');
   const [type, setType] = useState<'expense' | 'income'>('expense');
   const [frequency, setFrequency] = useState<RecurrenceFrequency>('monthly');
-  const [nextDueDate, setNextDueDate] = useState(new Date().toISOString().split('T')[0]);
+  const [nextDueDate, setNextDueDate] = useState(() => localDateKey());
   const [reminderDaysBefore, setReminderDaysBefore] = useState<number>(1);
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
@@ -297,7 +298,7 @@ export default function ControlScreen() {
   const [debtColor, setDebtColor] = useState(DEFAULT_DEBT_COLOR);
   const [debtIcon, setDebtIcon] = useState('card-outline');
   const [debtFrequency, setDebtFrequency] = useState<'monthly' | 'biweekly' | 'weekly'>('monthly');
-  const [debtFirstDueDate, setDebtFirstDueDate] = useState(new Date().toISOString().split('T')[0]);
+  const [debtFirstDueDate, setDebtFirstDueDate] = useState(() => localDateKey());
   const [debtReminderDays, setDebtReminderDays] = useState<number>(1);
   const [debtAccountId, setDebtAccountId] = useState<string>('');
 
@@ -376,7 +377,7 @@ export default function ControlScreen() {
     setSharedWithNames('');
     setSharedPeopleCount(2);
     setCustomMyShare('');
-    setNextDueDate(new Date().toISOString().split('T')[0]);
+    setNextDueDate(localDateKey());
     setReminderDaysBefore(1);
     setShowAddRecModal(true);
   };
@@ -414,7 +415,7 @@ export default function ControlScreen() {
     setDebtColor(DEFAULT_DEBT_COLOR);
     setDebtIcon('card-outline');
     setDebtFrequency('monthly');
-    setDebtFirstDueDate(new Date().toISOString().split('T')[0]);
+    setDebtFirstDueDate(localDateKey());
     setDebtReminderDays(1);
     setDebtAccountId(accounts[0]?.id || '');
     setShowAddDebtModal(true);
@@ -434,7 +435,7 @@ export default function ControlScreen() {
     setDebtColor(debt.color);
     setDebtIcon(debt.icon);
     setDebtFrequency(debt.frequency || 'monthly');
-    setDebtFirstDueDate(debt.firstDueDate || new Date().toISOString().split('T')[0]);
+    setDebtFirstDueDate(debt.firstDueDate || localDateKey());
     setDebtReminderDays(debt.reminderDaysBefore ?? 1);
     setDebtAccountId(debt.accountId || '');
     setShowAddDebtModal(true);
@@ -620,7 +621,7 @@ export default function ControlScreen() {
         fee: parsedFee,
         category: loanCategory.trim() || undefined,
         notes: loanNotes.trim() || undefined,
-        date: new Date().toISOString().split('T')[0],
+        date: localDateKey(),
         dueDate: loanDueDate.trim() || undefined,
         accountId: loanAccountId || undefined,
       });
