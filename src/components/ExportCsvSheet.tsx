@@ -5,6 +5,7 @@ import * as Sharing from 'expo-sharing';
 import { FileDown } from 'lucide-react-native';
 import { useFinance } from '../context/FinanceContext';
 import { formatMoneyWhole } from '../utils/formatters';
+import { formatMoneyFit } from '../utils/money';
 import { BottomSheet, FormLabel } from '../ui/blocks';
 import { Button, Chip, ChipRow, StatRow, StatTile } from '../ui/components';
 import { usePrivacy } from '../ui/features';
@@ -27,7 +28,7 @@ interface ExportCsvSheetProps {
 
 export function ExportCsvSheet({ visible, onClose }: ExportCsvSheetProps) {
   const { c } = useUI();
-  const { mask } = usePrivacy();
+  const { hidden, mask } = usePrivacy();
   const { transactions, accountMap, categoryMap, userProfile } = useFinance();
   const [range, setRange] = useState<ExportRange>('mes');
   const [exporting, setExporting] = useState(false);
@@ -169,19 +170,29 @@ export function ExportCsvSheet({ visible, onClose }: ExportCsvSheetProps) {
         </ChipRow>
       </View>
 
-      <StatRow>
-        <StatTile label="Movimientos" value={String(stats.count)} />
-        <StatTile
-          label="Gastos"
-          value={mask(formatMoneyWhole(stats.expenses, cur))}
-          valueColor={c.danger}
-        />
-        <StatTile
-          label="Ingresos"
-          value={mask(formatMoneyWhole(stats.income, cur))}
-          valueColor={c.primary}
-        />
-      </StatRow>
+      {(() => {
+        const expFull = formatMoneyWhole(stats.expenses, cur);
+        const expShort = formatMoneyFit(stats.expenses, cur);
+        const incFull = formatMoneyWhole(stats.income, cur);
+        const incShort = formatMoneyFit(stats.income, cur);
+        return (
+          <StatRow>
+            <StatTile label="Movimientos" value={String(stats.count)} />
+            <StatTile
+              label="Gastos"
+              value={mask(expShort)}
+              hint={expShort !== expFull && !hidden ? expFull : undefined}
+              valueColor={c.danger}
+            />
+            <StatTile
+              label="Ingresos"
+              value={mask(incShort)}
+              hint={incShort !== incFull && !hidden ? incFull : undefined}
+              valueColor={c.primary}
+            />
+          </StatRow>
+        );
+      })()}
 
       <Text style={[T.caption, { color: c.textSecondary, lineHeight: 18 }]}>
         El archivo incluye fecha, tipo, descripción, categoría, cuenta, monto, comisión y moneda. Se

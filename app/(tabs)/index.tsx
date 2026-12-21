@@ -49,6 +49,7 @@ import { MonthSummarySheet, getPreviousYearMonth } from '../../src/components/Mo
 import { computeGoalMetrics } from '../../src/utils/goalMetrics';
 import { formatMoney, POPULAR_CURRENCIES } from '../../src/constants/currencies';
 import { formatDayShort, formatMoneyWhole, shortName, signed } from '../../src/utils/formatters';
+import { formatMoneyFit, parseMoneyInput } from '../../src/utils/money';
 import { getRunway } from '../../src/utils/runway';
 import { S, T, useUI } from '../../src/ui/theme';
 import {
@@ -452,8 +453,9 @@ export default function DashboardScreen() {
   );
 
   const handleSaveTransaction = async () => {
-    const parsedAmount = parseFloat(amount.replace(',', '.'));
-    const parsedFee = parseFloat(fee.replace(',', '.')) || 0;
+    const accCur = accountMap.get(selectedAccountId)?.currency || cur;
+    const parsedAmount = parseMoneyInput(amount, accCur);
+    const parsedFee = parseMoneyInput(fee, accCur);
 
     if (!parsedAmount || parsedAmount <= 0) {
       Alert.alert('Monto inválido', 'Ingresa un monto mayor a 0.');
@@ -495,7 +497,7 @@ export default function DashboardScreen() {
       }
 
       const isRemittance = txType === 'expense' && finalCatId === 'cat-remittance';
-      const parsedRate = parseFloat(remitRate.replace(',', '.')) || 0;
+      const parsedRate = parseMoneyInput(remitRate, cur);
 
       await addTransaction({
         accountId: selectedAccountId,
@@ -552,11 +554,12 @@ export default function DashboardScreen() {
   const isRemittanceForm = txType === 'expense' && selectedCategoryId === 'cat-remittance';
   const remitDestCur =
     REMIT_COUNTRIES.find((rc) => rc.country === remitCountry)?.currency || 'COP';
-  const remitParsedAmt = parseFloat(amount.replace(',', '.')) || 0;
-  const remitParsedFee = parseFloat(fee.replace(',', '.')) || 0;
-  const remitParsedRate = parseFloat(remitRate.replace(',', '.')) || 0;
   const selectedAccountObj = accountMap.get(selectedAccountId);
   const selectedToAccountObj = accountMap.get(toAccountId);
+  const formCur = selectedAccountObj?.currency || cur;
+  const remitParsedAmt = parseMoneyInput(amount, formCur);
+  const remitParsedFee = parseMoneyInput(fee, formCur);
+  const remitParsedRate = parseMoneyInput(remitRate, cur);
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
@@ -667,7 +670,7 @@ export default function DashboardScreen() {
               labelAccessory={<PrivacyEye />}
               currency={cur}
               onPressCurrency={() => setShowCurrencyModal(true)}
-              amount={<HeroAmount formatted={formatMoney(includedTotalBalance, cur, true)} hidden={hidden} />}
+              amount={<HeroAmount amount={includedTotalBalance} currency={cur} hidden={hidden} />}
               trend={
                 hidden
                   ? undefined
@@ -714,26 +717,39 @@ export default function DashboardScreen() {
               }
             />
 
-            <StatRow>
-              <StatTile
-                label="Mis ahorros"
-                value={mask(formatMoneyWhole(ownSavingsBalance, cur))}
-              />
-              {hasOtherMoney ? (
-                <StatTile
-                  label="Dinero ajeno"
-                  labelIcon={hideOtherMoney ? EyeOff : Eye}
-                  value={hideOtherMoney ? '••••' : mask(formatMoneyWhole(otherPeopleTotalBalance, cur))}
-                  valueColor={c.warning}
-                  onPress={toggleHideOtherMoney}
-                />
-              ) : null}
-              <StatTile
-                label="Patrimonio"
-                value={mask(formatMoneyWhole(netWorthBalance, cur))}
-                valueColor={c.info}
-              />
-            </StatRow>
+            {(() => {
+              const ownSavFull = formatMoneyWhole(ownSavingsBalance, cur);
+              const ownSavShort = formatMoneyFit(ownSavingsBalance, cur);
+              const otherFull = formatMoneyWhole(otherPeopleTotalBalance, cur);
+              const otherShort = formatMoneyFit(otherPeopleTotalBalance, cur);
+              const netFull = formatMoneyWhole(netWorthBalance, cur);
+              const netShort = formatMoneyFit(netWorthBalance, cur);
+              return (
+                <StatRow>
+                  <StatTile
+                    label="Mis ahorros"
+                    value={mask(ownSavShort)}
+                    hint={ownSavShort !== ownSavFull && !hidden ? ownSavFull : undefined}
+                  />
+                  {hasOtherMoney ? (
+                    <StatTile
+                      label="Dinero ajeno"
+                      labelIcon={hideOtherMoney ? EyeOff : Eye}
+                      value={hideOtherMoney ? '••••' : mask(otherShort)}
+                      hint={!hideOtherMoney && !hidden && otherShort !== otherFull ? otherFull : undefined}
+                      valueColor={c.warning}
+                      onPress={toggleHideOtherMoney}
+                    />
+                  ) : null}
+                  <StatTile
+                    label="Patrimonio"
+                    value={mask(netShort)}
+                    hint={netShort !== netFull && !hidden ? netFull : undefined}
+                    valueColor={c.info}
+                  />
+                </StatRow>
+              );
+            })()}
 
             {dueRecurring.length > 0 ? (
               <Section
@@ -1152,8 +1168,9 @@ export default function DashboardScreen() {
                 flex
                 onPress={async () => {
                   if (!editingTx) return;
-                  const parsedAmt = parseFloat(editTxAmount);
-                  const parsedFee = parseFloat(editTxFee) || 0;
+                  const editCur = accountMap.get(editTxAccId)?.currency || cur;
+                  const parsedAmt = parseMoneyInput(editTxAmount, editCur);
+                  const parsedFee = parseMoneyInput(editTxFee, editCur);
                   if (!parsedAmt || parsedAmt <= 0 || !editTxAccId) return;
 
                   await updateTransaction(editingTx.id, {
@@ -1173,7 +1190,7 @@ export default function DashboardScreen() {
                         : undefined,
                     remitRate:
                       editTxType === 'expense' && editTxCatId === 'cat-remittance'
-                        ? parseFloat(editTxRemitRate.replace(',', '.')) || undefined
+                        ? parseMoneyInput(editTxRemitRate, cur) || undefined
                         : undefined,
                   });
                   hapticSuccess();
@@ -1311,8 +1328,8 @@ export default function DashboardScreen() {
             <Button
               label="Guardar hormiga"
               onPress={async () => {
-                const parsed = parseFloat(antAmount);
                 const accId = antAccId || accounts[0]?.id;
+                const parsed = parseMoneyInput(antAmount, accountMap.get(accId || '')?.currency || cur);
                 if (!parsed || parsed <= 0 || !accId) {
                   Alert.alert('Falta el monto', 'Ingresa cuánto gastaste en este gasto hormiga.');
                   return;
@@ -1519,7 +1536,7 @@ export default function DashboardScreen() {
             <Button
               label="Sumar al ahorro"
               onPress={async () => {
-                const amt = parseFloat(goalContributionInput.replace(',', '.'));
+                const amt = parseMoneyInput(goalContributionInput, cur);
                 if (!isNaN(amt) && amt !== 0) {
                   await updateSavingsGoalAmount(contributingGoalId, amt);
                 }

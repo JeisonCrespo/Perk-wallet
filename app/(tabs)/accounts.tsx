@@ -27,6 +27,7 @@ import { DraggableAccountList } from '../../src/components/DraggableAccountList'
 import { useTheme } from '../../src/context/ThemeContext';
 import { formatMoney } from '../../src/constants/currencies';
 import { formatMoneyWhole, pluralCount } from '../../src/utils/formatters';
+import { formatMoneyFit, parseMoneyInput } from '../../src/utils/money';
 import { DEFAULT_ACCOUNT_COLOR, DEFAULT_CREDIT_COLOR } from '../../src/constants/palette';
 import { localDateKey } from '../../src/utils/dates';
 import { S, T, useUI } from '../../src/ui/theme';
@@ -76,7 +77,7 @@ const OWNER_QUICK_CHIPS = [
 export default function AccountsScreen() {
   const { colors, isDark } = useTheme();
   const { c } = useUI();
-  const { mask } = usePrivacy();
+  const { hidden, mask } = usePrivacy();
   const {
     accounts,
     includedTotalBalance,
@@ -236,7 +237,8 @@ export default function AccountsScreen() {
   };
 
   const handleConnectDirectUSBank = async () => {
-    const parsedBal = parseFloat(usBankBalance) || 0;
+    const targetCur = newAccCurrency || cur;
+    const parsedBal = parseMoneyInput(usBankBalance, targetCur);
     const finalName = usBankCustomName.trim() || selectedBankTemplate.defaultCheckingName;
 
     await connectCustomUSBank({
@@ -245,12 +247,12 @@ export default function AccountsScreen() {
       mask: usBankMask.trim() || selectedBankTemplate.defaultMask,
       type: usBankAccountType,
       balance: parsedBal,
-      currency: newAccCurrency || cur,
+      currency: targetCur,
       includeInTotal: usBankIsOtherPerson ? false : usBankAccountType === 'credit' ? false : usBankIncludeTotal,
       color: selectedBankTemplate.color,
       ownerName: usBankIsOtherPerson ? usBankOwnerName.trim() || undefined : usBankOwnerName.trim() || undefined,
       isOtherPerson: usBankIsOtherPerson,
-      creditLimit: usBankAccountType === 'credit' ? parseFloat(usBankCreditLimit) || 0 : 0,
+      creditLimit: usBankAccountType === 'credit' ? parseMoneyInput(usBankCreditLimit, targetCur) : 0,
       closingDay: usBankAccountType === 'credit' ? parseInt(usBankClosingDay, 10) || 0 : 0,
       dueDay: usBankAccountType === 'credit' ? parseInt(usBankDueDay, 10) || 0 : 0,
     });
@@ -267,7 +269,7 @@ export default function AccountsScreen() {
   };
 
   const handleCreateManualAccount = async () => {
-    const parsedBalance = parseFloat(balance) || 0;
+    const parsedBalance = parseMoneyInput(balance, cur);
     if (!name.trim()) return;
 
     await addManualAccount({
@@ -280,7 +282,7 @@ export default function AccountsScreen() {
       color: accountType === 'credit' ? DEFAULT_CREDIT_COLOR : DEFAULT_ACCOUNT_COLOR,
       ownerName: manualOwnerName.trim() || undefined,
       isOtherPerson: manualIsOtherPerson,
-      creditLimit: accountType === 'credit' ? parseFloat(creditLimit) || 0 : 0,
+      creditLimit: accountType === 'credit' ? parseMoneyInput(creditLimit, cur) : 0,
       closingDay: accountType === 'credit' ? parseInt(closingDay, 10) || 0 : 0,
       dueDay: accountType === 'credit' ? parseInt(dueDay, 10) || 0 : 0,
     });
@@ -301,7 +303,7 @@ export default function AccountsScreen() {
     if (!editingCard) return;
     await updateCreditCardDetails(
       editingCard.id,
-      parseFloat(editLimit) || 0,
+      parseMoneyInput(editLimit, editingCard.currency || cur),
       parseInt(editClosing, 10) || 0,
       parseInt(editDue, 10) || 0
     );
@@ -326,8 +328,9 @@ export default function AccountsScreen() {
   };
 
   const handleExecuteTransfer = async () => {
-    const amt = parseFloat(transferAmount);
-    const feeVal = parseFloat(transferFee) || 0;
+    const fromCur = accounts.find((a) => a.id === fromAccId)?.currency || cur;
+    const amt = parseMoneyInput(transferAmount, fromCur);
+    const feeVal = parseMoneyInput(transferFee, fromCur);
     if (!amt || amt <= 0) return;
     if (fromAccId === toAccId) {
       Alert.alert('Error', 'Selecciona cuentas diferentes para origen y destino.');
@@ -395,25 +398,38 @@ export default function AccountsScreen() {
           }
         />
 
-        <StatRow>
-          <StatTile label="Disponible" value={mask(formatMoneyWhole(includedTotalBalance, cur))} />
-          <StatTile
-            label="Deuda tarjetas"
-            value={mask(formatMoneyWhole(creditTotals.used, cur))}
-            valueColor={c.danger}
-          />
-          <StatTile
-            label="Uso de crédito"
-            value={`${creditTotals.pct}%`}
-            valueColor={
-              creditTotals.pct > 30
-                ? c.danger
-                : creditTotals.pct > 10
-                ? c.warning
-                : c.primary
-            }
-          />
-        </StatRow>
+        {(() => {
+          const dispFull = formatMoneyWhole(includedTotalBalance, cur);
+          const dispShort = formatMoneyFit(includedTotalBalance, cur);
+          const debtFull = formatMoneyWhole(creditTotals.used, cur);
+          const debtShort = formatMoneyFit(creditTotals.used, cur);
+          return (
+            <StatRow>
+              <StatTile
+                label="Disponible"
+                value={mask(dispShort)}
+                hint={dispShort !== dispFull && !hidden ? dispFull : undefined}
+              />
+              <StatTile
+                label="Deuda tarjetas"
+                value={mask(debtShort)}
+                hint={debtShort !== debtFull && !hidden ? debtFull : undefined}
+                valueColor={c.danger}
+              />
+              <StatTile
+                label="Uso de crédito"
+                value={`${creditTotals.pct}%`}
+                valueColor={
+                  creditTotals.pct > 30
+                    ? c.danger
+                    : creditTotals.pct > 10
+                    ? c.warning
+                    : c.primary
+                }
+              />
+            </StatRow>
+          );
+        })()}
 
         <Section header={<Overline>Cuentas</Overline>}>
           {ownDisplayAccounts.length === 0 ? (
@@ -570,13 +586,20 @@ export default function AccountsScreen() {
             />
           }
         >
-          <StatRow>
-            <StatTile
-              label="Total separado"
-              value={hideOtherMoney ? '••••' : mask(formatMoneyWhole(otherPeopleTotalBalance, cur))}
-              valueColor={c.warning}
-            />
-          </StatRow>
+          {(() => {
+            const sepFull = formatMoneyWhole(otherPeopleTotalBalance, cur);
+            const sepShort = formatMoneyFit(otherPeopleTotalBalance, cur);
+            return (
+              <StatRow>
+                <StatTile
+                  label="Total separado"
+                  value={hideOtherMoney ? '••••' : mask(sepShort)}
+                  hint={!hideOtherMoney && !hidden && sepShort !== sepFull ? sepFull : undefined}
+                  valueColor={c.warning}
+                />
+              </StatRow>
+            );
+          })()}
           <ListGroup>
             {otherPeopleAccounts.map((sep) => (
               <ListRow
@@ -634,7 +657,7 @@ export default function AccountsScreen() {
                   await updateAccountBalanceAndMask(
                     editingAccount.id,
                     editAccName || editingAccount.name,
-                    parseFloat(editAccBalance) || 0,
+                    parseMoneyInput(editAccBalance, editAccCurrency || cur),
                     editAccMask,
                     editAccOwnerName,
                     editAccCurrency,

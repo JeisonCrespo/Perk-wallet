@@ -36,6 +36,7 @@ interface DraggableRowProps {
   onDragMove: (dy: number) => void;
   onDragEnd: () => void;
   isCurrentlyDragging: boolean;
+  hasMixedCurrencies?: boolean;
 }
 
 const DraggableRow: React.FC<DraggableRowProps> = ({
@@ -50,6 +51,7 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
   onDragMove,
   onDragEnd,
   isCurrentlyDragging,
+  hasMixedCurrencies,
 }) => {
   const { mask } = usePrivacy();
   const isFirst = index === 0;
@@ -159,7 +161,13 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
           )}
         </View>
         <Text style={[styles.accSub, { color: colors.textMuted }]} numberOfLines={1}>
-          {mask(formatMoney(account.balance, account.currency || 'USD', true))} · {account.institution}
+          {mask(
+            formatMoney(account.balance, account.currency || 'USD', {
+              forceDecimals: true,
+              withCode: hasMixedCurrencies,
+            })
+          )}{' '}
+          · {account.institution}
         </Text>
       </View>
 
@@ -195,6 +203,10 @@ export const DraggableAccountList: React.FC<DraggableAccountListProps> = ({
   onClose,
 }) => {
   const [items, setItems] = useState<BankAccount[]>(accounts);
+  const hasMixedCurrencies = React.useMemo(
+    () => new Set(accounts.map((a) => a.currency || 'USD')).size > 1,
+    [accounts]
+  );
   const [activeDragIndex, setActiveDragIndex] = useState<number | null>(null);
   const dragAccumulator = useRef(0);
   const itemsRef = useRef(items);
@@ -274,6 +286,7 @@ export const DraggableAccountList: React.FC<DraggableAccountListProps> = ({
             onDragMove={handleDragMove}
             onDragEnd={handleDragEnd}
             isCurrentlyDragging={activeDragIndex === index}
+            hasMixedCurrencies={hasMixedCurrencies}
           />
         ))}
       </ScrollView>

@@ -9,6 +9,7 @@ import { MonthSummarySheet } from '../../src/components/MonthSummarySheet';
 import { CategoryBreakdown } from '../../src/types/finance';
 import { formatMoney } from '../../src/constants/currencies';
 import { formatMoneyWhole, pluralCount, shortName, signed } from '../../src/utils/formatters';
+import { formatMoneyFit, parseMoneyInput } from '../../src/utils/money';
 import { getRunway } from '../../src/utils/runway';
 import { localDateKey } from '../../src/utils/dates';
 import { CATEGORY_COLOR_PALETTE, DEFAULT_CATEGORY_COLOR } from '../../src/constants/palette';
@@ -70,7 +71,7 @@ function formatMonthLabel(ym: string): string {
 export default function AnalyticsAndBudgetsScreen() {
   const router = useRouter();
   const { c } = useUI();
-  const { mask } = usePrivacy();
+  const { hidden, mask } = usePrivacy();
   const donutColors = useDonutColors();
   const {
     accounts,
@@ -363,7 +364,7 @@ export default function AnalyticsAndBudgetsScreen() {
   }, [transactions, targetYear, selectedAccountId, balanceAccountIds, cur, mask]);
 
   const handleSaveNewBudget = async () => {
-    const parsedLimit = parseFloat(budgetLimit);
+    const parsedLimit = parseMoneyInput(budgetLimit, cur);
     if (!budgetTitle.trim() || !parsedLimit || parsedLimit <= 0) return;
 
     if (editingBudget) {
@@ -450,14 +451,37 @@ export default function AnalyticsAndBudgetsScreen() {
 
         {viewMode !== 'runway' ? (
           <>
-            <StatRow>
-              <StatTile label="Ingresos" value={mask(formatMoneyWhole(totalIncome, cur))} valueColor={c.primary} />
-              <StatTile label="Gastos" value={mask(formatMoneyWhole(totalExpense, cur))} valueColor={c.danger} />
-              <StatTile
-                label="Flujo neto"
-                value={mask(signed(netCashflow, formatMoneyWhole(Math.abs(netCashflow), cur)))}
-              />
-            </StatRow>
+            {(() => {
+              const incFull = formatMoneyWhole(totalIncome, cur);
+              const incShort = formatMoneyFit(totalIncome, cur);
+              const expFull = formatMoneyWhole(totalExpense, cur);
+              const expShort = formatMoneyFit(totalExpense, cur);
+              const netAbsFull = formatMoneyWhole(Math.abs(netCashflow), cur);
+              const netAbsShort = formatMoneyFit(Math.abs(netCashflow), cur);
+              const netFull = signed(netCashflow, netAbsFull);
+              const netShort = signed(netCashflow, netAbsShort);
+              return (
+                <StatRow>
+                  <StatTile
+                    label="Ingresos"
+                    value={mask(incShort)}
+                    hint={incShort !== incFull && !hidden ? incFull : undefined}
+                    valueColor={c.primary}
+                  />
+                  <StatTile
+                    label="Gastos"
+                    value={mask(expShort)}
+                    hint={expShort !== expFull && !hidden ? expFull : undefined}
+                    valueColor={c.danger}
+                  />
+                  <StatTile
+                    label="Flujo neto"
+                    value={mask(netShort)}
+                    hint={netShort !== netFull && !hidden ? netFull : undefined}
+                  />
+                </StatRow>
+              );
+            })()}
 
             <Row between>
               <Text style={[T.caption, { color: c.textSecondary }]}>
@@ -798,7 +822,7 @@ export default function AnalyticsAndBudgetsScreen() {
             <Button
               label="Sumar gasto"
               onPress={async () => {
-                const val = parseFloat(manualSpendInput);
+                const val = parseMoneyInput(manualSpendInput, cur);
                 if (val && val > 0 && addingSpendBudgetId) {
                   await addManualSpendToBudget(addingSpendBudgetId, val);
                   hapticSuccess();

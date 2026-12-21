@@ -159,6 +159,8 @@ export function CalendarHistorySheet({
             const cat = categoryMap.get(tx.categoryId);
             const acc = accountMap.get(tx.accountId);
             const isTransfer = tx.type === 'transfer';
+            const accCur = acc?.currency || currency;
+            const isMixed = accCur !== currency;
             return (
               <React.Fragment key={tx.id}>
                 {i > 0 ? <Divider /> : null}
@@ -175,7 +177,7 @@ export function CalendarHistorySheet({
                   }
                   title={shortName(tx.description)}
                   subtitle={`${tx.recurringId || /\(Recurrente/i.test(tx.description) ? 'Recurrente' : shortName(cat?.name) || 'Movimiento'} · ${acc?.name || 'Cuenta'}${tx.isApplied === false ? ' · Programado' : ''}`}
-                  amount={mask(formatMoney(tx.amount, currency))}
+                  amount={mask(formatMoney(tx.amount, accCur, isMixed ? { withCode: true } : undefined))}
                   kind={tx.type}
                   onPress={() => {
                     onClose();

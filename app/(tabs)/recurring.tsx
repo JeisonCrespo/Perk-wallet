@@ -40,6 +40,7 @@ import { DateField } from '../../src/components/DatePickerModal';
 import { formatMoney } from '../../src/constants/currencies';
 import { localDateKey } from '../../src/utils/dates';
 import { formatMoneyWhole, pluralCount } from '../../src/utils/formatters';
+import { parseMoneyInput } from '../../src/utils/money';
 import {
   BNPL_PLATFORMS,
   CATEGORY_COLOR_PALETTE,
@@ -468,12 +469,13 @@ export default function ControlScreen() {
   };
 
   const handleSaveRecurring = async () => {
-    const parsed = parseFloat(amount);
+    const recCur = accountMap.get(selectedAccountId)?.currency || cur;
+    const parsed = parseMoneyInput(amount, recCur);
     if (!title.trim() || !parsed || parsed <= 0 || !selectedAccountId || !selectedCategoryId) {
       return;
     }
 
-    const parsedMyShare = parseFloat(customMyShare);
+    const parsedMyShare = customMyShare.trim() ? parseMoneyInput(customMyShare, recCur) : NaN;
     const finalMyShare =
       isSharedSub && !isNaN(parsedMyShare) && parsedMyShare >= 0
         ? parsedMyShare
@@ -526,12 +528,13 @@ export default function ControlScreen() {
   };
 
   const handleSaveInstallmentDebt = async () => {
-    const orig = parseFloat(debtTotalAmount);
-    const minP = parseFloat(debtMinPayment) || 0;
-    const apr = parseFloat(debtInterestApr) || 0;
+    const debtCur = accountMap.get(debtAccountId)?.currency || cur;
+    const orig = parseMoneyInput(debtTotalAmount, debtCur);
+    const minP = parseMoneyInput(debtMinPayment, debtCur);
+    const apr = parseMoneyInput(debtInterestApr, debtCur);
     const totInst = Math.max(1, parseInt(debtInstTotal, 10) || 4);
     const paidInst = Math.max(0, parseInt(debtInstPaid, 10) || 0);
-    const fallbackRem = parseFloat(debtRemaining);
+    const fallbackRem = parseMoneyInput(debtRemaining, debtCur);
     const finalTotal = !isNaN(orig) && orig > 0 ? orig : !isNaN(fallbackRem) && fallbackRem > 0 ? fallbackRem : 0;
 
     if (!debtTitle.trim() || finalTotal <= 0) {
@@ -595,8 +598,9 @@ export default function ControlScreen() {
   };
 
   const handleSaveLoan = async () => {
-    const parsed = parseFloat(loanAmount);
-    const parsedFee = parseFloat(loanFee) || 0;
+    const loanCur = accountMap.get(loanAccountId)?.currency || cur;
+    const parsed = parseMoneyInput(loanAmount, loanCur);
+    const parsedFee = parseMoneyInput(loanFee, loanCur);
     if (!personName.trim() || !parsed || parsed <= 0) return;
 
     if (editingLoan) {
@@ -632,8 +636,8 @@ export default function ControlScreen() {
   };
 
   const handleSaveGoal = async () => {
-    const target = parseFloat(goalTarget);
-    const saved = parseFloat(goalSaved) || 0;
+    const target = parseMoneyInput(goalTarget, cur);
+    const saved = parseMoneyInput(goalSaved, cur);
     if (!goalTitle.trim() || !target || target <= 0) return;
 
     const payload = {
@@ -718,7 +722,7 @@ export default function ControlScreen() {
   );
 
   const estimatedMonthsToPayoffAll = useMemo(() => {
-    const extra = parseFloat(extraMonthlySnowball) || 0;
+    const extra = parseMoneyInput(extraMonthlySnowball, cur);
     const monthlyPower = totalMinimumMonthly + extra;
     if (totalDebtRemaining <= 0 || monthlyPower <= 0) return 0;
     return Math.ceil(totalDebtRemaining / monthlyPower);
@@ -1240,7 +1244,7 @@ export default function ControlScreen() {
             <Button
               label="Confirmar ahora"
               onPress={async () => {
-                const parsed = parseFloat(customConfirmAmount);
+                const parsed = parseMoneyInput(customConfirmAmount, cur);
                 await confirmRecurringItem(
                   confirmingItemId,
                   !isNaN(parsed) && parsed > 0 ? parsed : undefined
@@ -1272,7 +1276,7 @@ export default function ControlScreen() {
             <Button
               label="Guardar cambios"
               onPress={async () => {
-                const parsedMy = parseFloat(editMyShare);
+                const parsedMy = editMyShare.trim() ? parseMoneyInput(editMyShare, cur) : NaN;
                 await updateRecurringSharing(editingSharedRec.id, {
                   isShared: editIsShared,
                   sharedWithNames: editSharedNames,
@@ -1549,11 +1553,12 @@ export default function ControlScreen() {
           </ListGroup>
 
           {(() => {
-            const pTotal = parseFloat(debtTotalAmount) || parseFloat(debtRemaining) || 0;
+            const debtCur = accountMap.get(debtAccountId)?.currency || cur;
+            const pTotal = parseMoneyInput(debtTotalAmount, debtCur) || parseMoneyInput(debtRemaining, debtCur) || 0;
             const pTotInst = Math.max(1, parseInt(debtInstTotal, 10) || 4);
             const pPaid = Math.max(0, parseInt(debtInstPaid, 10) || 0);
             const pCuota =
-              parseFloat(debtMinPayment) ||
+              parseMoneyInput(debtMinPayment, debtCur) ||
               (pTotal > 0 ? Number((pTotal / pTotInst).toFixed(2)) : 0);
             const pRem = Math.max(0, pTotal - pCuota * pPaid);
             const pLeft = Math.max(0, pTotInst - pPaid);
@@ -1619,7 +1624,7 @@ export default function ControlScreen() {
             <Button
               label="Confirmar abono"
               onPress={async () => {
-                const amt = parseFloat(debtPaymentInput);
+                const amt = parseMoneyInput(debtPaymentInput, accountMap.get(debtPayFromAccId)?.currency || cur);
                 if (amt > 0) {
                   await registerInstallmentPayment(
                     payingDebtId,
@@ -1743,8 +1748,9 @@ export default function ControlScreen() {
             <Button
               label="Guardar abono"
               onPress={async () => {
-                const amt = parseFloat(loanPaymentInput);
-                const feeAmt = parseFloat(loanPayFee) || 0;
+                const payCur = accountMap.get(loanPayAccountId)?.currency || cur;
+                const amt = parseMoneyInput(loanPaymentInput, payCur);
+                const feeAmt = parseMoneyInput(loanPayFee, payCur);
                 if (amt > 0) {
                   await registerLoanPayment(payingLoanId, amt, loanPayAccountId || undefined, feeAmt);
                 }
@@ -1936,7 +1942,7 @@ export default function ControlScreen() {
             <Button
               label="Sumar al ahorro"
               onPress={async () => {
-                const amt = parseFloat(goalContributionInput);
+                const amt = parseMoneyInput(goalContributionInput, cur);
                 if (!isNaN(amt) && amt !== 0) {
                   await updateSavingsGoalAmount(contributingGoalId, amt);
                 }

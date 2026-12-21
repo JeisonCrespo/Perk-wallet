@@ -48,6 +48,10 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
   const [search, setSearch] = useState('');
 
   const selectedAccount = accounts.find((a) => a.id === selectedId);
+  const hasMixedCurrencies = useMemo(
+    () => new Set(accounts.map((a) => a.currency || currency)).size > 1,
+    [accounts, currency]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -123,7 +127,13 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
             {acc.ownerName ? ` (${acc.ownerName})` : ''}
           </Text>
           <Text style={[styles.rowSub, { color: colors.textMuted }]} numberOfLines={1}>
-            {mask(formatMoney(acc.balance, acc.currency || currency, true))} · {acc.institution}
+            {mask(
+              formatMoney(acc.balance, acc.currency || currency, {
+                forceDecimals: true,
+                withCode: hasMixedCurrencies,
+              })
+            )}{' '}
+            · {acc.institution}
           </Text>
         </View>
         <Ionicons
@@ -145,7 +155,12 @@ export const AccountSelectorField: React.FC<AccountSelectorFieldProps> = ({
               {selectedAccount.name}
             </Text>
             <Text style={[styles.rowSub, { color: colors.textMuted }]} numberOfLines={1}>
-              {mask(formatMoney(selectedAccount.balance, selectedAccount.currency || currency, true))}
+              {mask(
+                formatMoney(selectedAccount.balance, selectedAccount.currency || currency, {
+                  forceDecimals: true,
+                  withCode: hasMixedCurrencies,
+                })
+              )}
             </Text>
           </View>
         </View>

@@ -1,12 +1,4 @@
-import { formatMoney } from '../constants/currencies';
-
-/** Monto entero sin centavos para StatTile, GoalCard y tarjetas de resumen. */
-export function formatMoneyWhole(amount: number, currencyCode?: string): string {
-  const rounded = Math.round(amount || 0);
-  const abs = Math.abs(rounded);
-  const formattedAbs = formatMoney(abs, currencyCode, false).replace(/\.00$/, '');
-  return rounded < 0 ? `−${formattedAbs}` : formattedAbs;
-}
+export { formatMoneyWhole } from './money';
 
 /** Prefija "+" o "−" tipográfico según el signo del valor. */
 export function signed(amount: number, formattedAbs: string): string {
