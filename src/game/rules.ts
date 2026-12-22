@@ -5,7 +5,7 @@
  * - Los puntos premian CONSTANCIA, nunca montos de dinero: alguien que gana poco sube igual de rápido.
  * - Los puntos nunca se pierden. No hay castigos.
  * - Las recompensas son solo visuales (colores, marcos, títulos, temas). Ninguna función de la app se bloquea.
- * - Los primeros niveles son rápidos: nivel 2 el primer día, nivel 3 la primera semana.
+ * - Se empieza en nivel 1 con 0 XP. Los primeros niveles son rápidos: nivel 2 en 1–2 días, nivel 3 la primera semana.
  */
 
 import { localDateKey } from '../utils/dates';
@@ -28,7 +28,7 @@ export type XpKind =
   | 'mission'; // bonificación por completar una misión del día
 
 export const XP_RULES: Record<XpKind, { xp: number; label: string; dailyCap?: number }> = {
-  welcome: { xp: 50, label: 'Bienvenida' },
+  welcome: { xp: 0, label: 'Bienvenida' }, // ya no se usa: se empieza en 0 XP
   daily_checkin: { xp: 20, label: 'Revisar tu día', dailyCap: 1 },
   register: { xp: 10, label: 'Registrar un movimiento', dailyCap: 5 },
   pay_on_time: { xp: 15, label: 'Pagar algo a tiempo' },

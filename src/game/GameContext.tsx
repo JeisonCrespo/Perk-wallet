@@ -5,7 +5,8 @@
  *   <ThemeProvider><AppearanceProvider><FinanceProvider><GameProvider>…
  *
  * Qué hace solo (sin tocar otras pantallas):
- * - Revisar tu día: +20 XP la primera vez que se abre la app cada día.
+ * - Revisar tu día: +20 XP la primera vez que se abre la app cada día (desde el segundo día de uso).
+ * - Un usuario nuevo empieza en nivel 1 con 0 XP.
  * - Misiones: cuando una misión de hoy se cumple, suma su XP una vez.
  * - "Cero gastos hormiga": se premia al día siguiente si ayer hubo actividad y ningún gasto hormiga.
  * - Crear meta / crear presupuesto / meta completada / cuota terminada / escudo de crédito:
@@ -163,18 +164,19 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   /* ── Premios automáticos ── */
 
-  // Bienvenida + revisar tu día
+  // Revisar tu día: desde el segundo día de uso (un usuario nuevo empieza en 0 XP).
+  // Ya no hay bono de bienvenida: el primer punto se gana registrando algo.
+  const usedBefore = events.some((e) => e.day < today);
   useEffect(() => {
     if (!loaded || !enabled) return;
-    void awardXp('welcome', 'once');
-    void awardXp('daily_checkin', today);
+    if (usedBefore) void awardXp('daily_checkin', today);
     // Misión "cero gastos hormiga" de ayer
     const y = addDays(today, -1);
     const txs = finance.transactions ?? [];
     const activeYesterday = txs.some((t) => t.date === y);
     const antYesterday = txs.some((t) => t.date === y && t.isAntExpense);
     if (activeYesterday && !antYesterday) void awardXp('mission', `${y}:no_ant`, 30);
-  }, [loaded, enabled, today, finance.transactions]);
+  }, [loaded, enabled, today, finance.transactions, usedBefore]);
 
   // Misiones cumplidas hoy
   useEffect(() => {
