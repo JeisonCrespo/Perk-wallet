@@ -10,7 +10,7 @@
  * o no se muestran.
  */
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, Text, View } from 'react-native';
 import { Check, Cloud, CloudDownload, CloudUpload, LogOut, ShieldCheck, Smartphone, WifiOff } from 'lucide-react-native';
 import { F, R, S, T, useUI } from './theme';
 import { Button, Card, ListGroup, Overline, SettingRow, Toggle } from './components';
@@ -88,9 +88,11 @@ export function WelcomeGoogle({ onDone }: { onDone: () => void }) {
   return (
     <View style={{ flex: 1, backgroundColor: c.background, paddingHorizontal: S.screenX, paddingTop: 72, paddingBottom: 32, gap: 28 }}>
       <View style={{ gap: 10 }}>
-        <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ fontFamily: F.numBold, fontSize: 28, color: c.onPrimary }}>P</Text>
-        </View>
+        <Image
+          source={require('../../assets/icon.png')}
+          style={{ width: 64, height: 64, borderRadius: 20 }}
+          accessibilityLabel="Perk Wallet"
+        />
         <Text style={[T.screenTitle, { color: c.text }]}>Tus finanzas, con nivel</Text>
         <Text style={[T.body, { color: c.textSecondary }]}>Controla cuentas, tarjetas y cuotas, y gana perks con buenos hábitos.</Text>
       </View>

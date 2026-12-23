@@ -369,7 +369,7 @@ export default function SettingsAndCategoriesScreen() {
   };
 
   const handleOpenPrivacyPolicy = async () => {
-    const url = 'https://jeison12312.github.io/finanzas-usa/privacidad.html';
+    const url = 'https://jeisoncrespo.github.io/Perk-wallet/privacidad.html';
     try {
       const supported = await Linking.canOpenURL(url);
       if (supported) {
