@@ -127,7 +127,8 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       date TEXT NOT NULL,
       due_date TEXT,
       is_settled INTEGER NOT NULL DEFAULT 0,
-      account_id TEXT
+      account_id TEXT,
+      source_account_id TEXT
     );
 
     CREATE TABLE IF NOT EXISTS loan_payments (
@@ -314,6 +315,18 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       await db.execAsync(`CREATE INDEX IF NOT EXISTS idx_transactions_loan_id ON transactions(loan_id);`);
     } catch {}
     await db.execAsync('PRAGMA user_version = 8;');
+  }
+
+  if (currentVersion < 9) {
+    const loanCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(loans);');
+    if (!loanCols.some((col) => col.name === 'source_account_id')) {
+      try {
+        await db.execAsync(`ALTER TABLE loans ADD COLUMN source_account_id TEXT;`);
+      } catch (e) {
+        if (!String(e).includes('duplicate column')) throw e;
+      }
+    }
+    await db.execAsync('PRAGMA user_version = 9;');
   }
 
   const initializedFlag = await db.getFirstAsync<{ value: string }>(

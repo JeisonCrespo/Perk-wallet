@@ -104,6 +104,7 @@ export interface LoanRecord {
   dueDate?: string;
   isSettled: boolean;
   accountId?: string; // Cuenta bancaria de donde se prestó o a donde entró
+  sourceAccountId?: string; // Cuenta origen cuando es préstamo "Entre cuentas"
 }
 
 export interface LoanPayment {

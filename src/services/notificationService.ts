@@ -315,12 +315,18 @@ export async function syncAllNotifications(
       const advanceDate = new Date(year, month - 1, day - 1, 9, 0, 0);
       if (advanceDate.getTime() > now.getTime()) {
         const isLent = loan.direction === 'lent';
+        const isInterAccount = Boolean(loan.sourceAccountId) || loan.category === 'Entre cuentas';
+        const remainingStr = (loan.totalAmount - loan.paidAmount).toFixed(2);
         await Notifications.scheduleNotificationAsync({
           content: {
-            title: `🤝 Préstamo: ${loan.personName}`,
-            body: isLent
-              ? `Mañana vence el plazo para que ${loan.personName} te devuelva $${(loan.totalAmount - loan.paidAmount).toFixed(2)}.`
-              : `Mañana vence tu fecha para pagarle $${(loan.totalAmount - loan.paidAmount).toFixed(2)} a ${loan.personName}.`,
+            title: isInterAccount
+              ? `⇄ Devolver a cuenta: ${loan.personName}`
+              : `🤝 Préstamo: ${loan.personName}`,
+            body: isInterAccount
+              ? `Mañana vence la fecha para devolver $${remainingStr} a ${loan.personName}.`
+              : isLent
+              ? `Mañana vence el plazo para que ${loan.personName} te devuelva $${remainingStr}.`
+              : `Mañana vence tu fecha para pagarle $${remainingStr} a ${loan.personName}.`,
             sound: 'default',
             color: '#A855F7',
             data: { loanId: loan.id, type: 'loan_reminder' },

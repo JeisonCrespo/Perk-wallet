@@ -3,6 +3,7 @@ import { Alert, BackHandler, Pressable, ScrollView, Text } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  ArrowLeftRight,
   ArrowUpDown,
   Bell,
   Car,
@@ -134,6 +135,7 @@ export default function ControlScreen() {
     installmentsView,
     updateInstallmentsView,
     isOtherPersonAccount,
+    isOwnSavingsAccount,
     addRecurringItem,
     updateRecurringItem,
     toggleRecurringReimbursed,
@@ -146,6 +148,7 @@ export default function ControlScreen() {
     updateLoanRecord,
     registerLoanPayment,
     splitLoanByPerson,
+    createInterAccountLoan,
     deleteLoanRecord,
     clearSettledLoans,
     addInstallmentDebt,
@@ -299,6 +302,7 @@ export default function ControlScreen() {
   const [expandedSettledLoanMenuId, setExpandedSettledLoanMenuId] = useState<string | null>(null);
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [editingLoan, setEditingLoan] = useState<LoanRecord | null>(null);
+  const [loanFormMode, setLoanFormMode] = useState<'lent' | 'borrowed' | 'between'>('lent');
   const [personName, setPersonName] = useState('');
   const [loanDirection, setLoanDirection] = useState<LoanDirection>('lent');
   const [loanAmount, setLoanAmount] = useState('');
@@ -307,6 +311,8 @@ export default function ControlScreen() {
   const [loanNotes, setLoanNotes] = useState('');
   const [loanDueDate, setLoanDueDate] = useState('');
   const [loanAccountId, setLoanAccountId] = useState('');
+  const [loanSourceAccountId, setLoanSourceAccountId] = useState('');
+  const [loanBetweenDate, setLoanBetweenDate] = useState(() => localDateKey());
   const [payingLoanId, setPayingLoanId] = useState<string | null>(null);
   const [loanPaymentInput, setLoanPaymentInput] = useState('');
   const [loanPayFee, setLoanPayFee] = useState('');
@@ -486,6 +492,7 @@ export default function ControlScreen() {
 
   const openNewLoanModal = () => {
     setEditingLoan(null);
+    setLoanFormMode('lent');
     setPersonName('');
     setLoanDirection('lent');
     setLoanAmount('');
@@ -493,12 +500,17 @@ export default function ControlScreen() {
     setLoanCategory('');
     setLoanNotes('');
     setLoanDueDate('');
-    setLoanAccountId(sortedAccounts[0]?.id || accounts[0]?.id || '');
+    const ownActive = sortedAccounts.filter((a) => !isOtherPersonAccount(a) && !isOwnSavingsAccount(a));
+    const savOrOther = sortedAccounts.filter((a) => isOwnSavingsAccount(a) || isOtherPersonAccount(a));
+    setLoanSourceAccountId(savOrOther[0]?.id || sortedAccounts[1]?.id || sortedAccounts[0]?.id || '');
+    setLoanAccountId(ownActive[0]?.id || sortedAccounts[0]?.id || accounts[0]?.id || '');
+    setLoanBetweenDate(localDateKey());
     setShowLoanModal(true);
   };
 
   const openEditLoanModal = (loan: LoanRecord) => {
     setEditingLoan(loan);
+    setLoanFormMode(loan.direction);
     setPersonName(loan.personName);
     setLoanDirection(loan.direction);
     setLoanAmount(String(loan.totalAmount));
@@ -640,6 +652,34 @@ export default function ControlScreen() {
   };
 
   const handleSaveLoan = async () => {
+    if (!editingLoan && loanFormMode === 'between') {
+      const srcCur = accountMap.get(loanSourceAccountId)?.currency || cur;
+      const parsedBetween = parseMoneyInput(loanAmount, srcCur);
+      if (!loanSourceAccountId || !loanAccountId) {
+        Alert.alert('Faltan cuentas', 'Elige la cuenta de origen y la cuenta de destino.');
+        return;
+      }
+      if (loanSourceAccountId === loanAccountId) {
+        Alert.alert('Cuentas iguales', 'Elige cuentas diferentes para origen y destino.');
+        return;
+      }
+      if (!parsedBetween || parsedBetween <= 0) {
+        Alert.alert('Monto inválido', 'Ingresa un monto mayor a 0.');
+        return;
+      }
+      await createInterAccountLoan({
+        sourceAccountId: loanSourceAccountId,
+        destAccountId: loanAccountId,
+        amount: parsedBetween,
+        date: loanBetweenDate || localDateKey(),
+        dueDate: loanDueDate.trim() || undefined,
+        note: loanNotes.trim() || undefined,
+      });
+      setEditingLoan(null);
+      setShowLoanModal(false);
+      return;
+    }
+
     const loanCur = accountMap.get(loanAccountId)?.currency || cur;
     const parsed = parseMoneyInput(loanAmount, loanCur);
     const parsedFee = parseMoneyInput(loanFee, loanCur);
@@ -1317,24 +1357,38 @@ export default function ControlScreen() {
                     loan.totalAmount > 0 ? Math.min(1, loan.paidAmount / loan.totalAmount) : 0;
                   const remaining = Math.max(0, loan.totalAmount - loan.paidAmount);
                   const isLent = loan.direction === 'lent';
+                  const isInterAccount = Boolean(loan.sourceAccountId) || loan.category === 'Entre cuentas';
                   const paymentsForLoan = loanPaymentsMap.get(loan.id) || [];
-                  const canSplitNames = !loan.isSettled && splitSharedNames(loan.personName).length > 1;
+                  const canSplitNames = !loan.isSettled && !isInterAccount && splitSharedNames(loan.personName).length > 1;
                   return (
                     <Card key={loan.id} style={{ gap: 12 }}>
                       <ListRow
                         minHeight={48}
                         left={
-                          <IconTile
-                            letter={loan.personName.charAt(0).toUpperCase()}
-                            tone={isLent ? 'primary' : 'danger'}
-                          />
+                          isInterAccount ? (
+                            <IconTile icon={ArrowLeftRight} tone="info" />
+                          ) : (
+                            <IconTile
+                              letter={loan.personName.charAt(0).toUpperCase()}
+                              tone={isLent ? 'primary' : 'danger'}
+                            />
+                          )
                         }
-                        title={loan.category ? `${loan.personName} · ${loan.category}` : loan.personName}
+                        title={
+                          isInterAccount
+                            ? loan.personName
+                            : loan.category
+                            ? `${loan.personName} · ${loan.category}`
+                            : loan.personName
+                        }
+                        titleAccessory={
+                          isInterAccount ? <Badge label="Entre cuentas" tone="info" /> : undefined
+                        }
                         subtitle={`${
                           isLent
                             ? `Debe ${mask(formatMoney(remaining, cur))}`
                             : `Le debo ${mask(formatMoney(remaining, cur))}`
-                        }${loan.dueDate ? ` · vence ${loan.dueDate}` : ''}`}
+                        }${loan.dueDate ? ` · vence ${formatDayShort(loan.dueDate)}` : ''}`}
                         right={
                           <Amount
                             formatted={mask(formatMoney(remaining, cur))}
@@ -1356,7 +1410,7 @@ export default function ControlScreen() {
                       ) : null}
                       <Row gap={S.tileGap}>
                         <Button
-                          label={isLent ? 'Registrar cobro' : 'Registrar pago'}
+                          label={isLent ? 'Registrar cobro' : isInterAccount ? 'Devolver' : 'Registrar pago'}
                           flex
                           onPress={() => {
                             setPayingLoanId(loan.id);
@@ -2054,65 +2108,152 @@ export default function ControlScreen() {
           }}
           footer={<Button label="Guardar préstamo" onPress={handleSaveLoan} />}
         >
-          <Segmented
-            options={[
-              { key: 'lent', label: 'Me deben' },
-              { key: 'borrowed', label: 'Yo debo' },
-            ]}
-            value={loanDirection}
-            onChange={setLoanDirection}
-            activeTone={loanDirection === 'lent' ? 'primary' : 'danger'}
-          />
-          <ListGroup>
-            <FormRow label="Persona">
-              <FormInput
-                placeholder="Ej. Carlos, Mamá..."
-                value={personName}
-                onChangeText={setPersonName}
-              />
-            </FormRow>
-            <FormRow label="Monto">
-              <FormInput
-                placeholder="0.00"
-                keyboardType="decimal-pad"
-                value={loanAmount}
-                onChangeText={setLoanAmount}
-              />
-            </FormRow>
-            <FormRow label="Comisión">
-              <FormInput
-                placeholder="0.00 (Opcional)"
-                keyboardType="decimal-pad"
-                value={loanFee}
-                onChangeText={setLoanFee}
-              />
-            </FormRow>
-            <FormRow label="Categoría">
-              <FormInput
-                placeholder="Ej. Netflix, Personal..."
-                value={loanCategory}
-                onChangeText={setLoanCategory}
-              />
-            </FormRow>
-            <FormRow label="Notas">
-              <FormInput placeholder="Opcional" value={loanNotes} onChangeText={setLoanNotes} />
-            </FormRow>
-            <FormRow label="Promesa">
-              <DateField bare value={loanDueDate} onChange={setLoanDueDate} placeholder="Opcional" title="Fecha de promesa" />
-            </FormRow>
-            <FormRow label="Cuenta">
-              <AccountSelectorField
-                bare
-                accounts={sortedAccounts}
-                selectedId={loanAccountId}
-                onSelect={setLoanAccountId}
-                currency={cur}
-                allowEmpty
-                emptyLabel="Opcional"
-                isOtherPersonAccount={isOtherPersonAccount}
-              />
-            </FormRow>
-          </ListGroup>
+          {editingLoan ? (
+            <Segmented
+              options={[
+                { key: 'lent', label: 'Me deben' },
+                { key: 'borrowed', label: 'Yo debo' },
+              ]}
+              value={loanDirection}
+              onChange={setLoanDirection}
+              activeTone={loanDirection === 'lent' ? 'primary' : 'danger'}
+            />
+          ) : (
+            <Segmented
+              options={[
+                { key: 'lent', label: 'Le presté a alguien' },
+                { key: 'borrowed', label: 'Me prestaron' },
+                { key: 'between', label: 'Entre mis cuentas' },
+              ]}
+              value={loanFormMode}
+              onChange={(mode) => {
+                setLoanFormMode(mode);
+                if (mode !== 'between') setLoanDirection(mode);
+              }}
+              activeTone={
+                loanFormMode === 'lent' ? 'primary' : loanFormMode === 'borrowed' ? 'danger' : 'info'
+              }
+            />
+          )}
+
+          {!editingLoan && loanFormMode === 'between' ? (
+            <>
+              <ListGroup>
+                <FormRow label="Saqué de">
+                  <AccountSelectorField
+                    bare
+                    accounts={sortedAccounts}
+                    selectedId={loanSourceAccountId}
+                    onSelect={setLoanSourceAccountId}
+                    currency={cur}
+                    isOtherPersonAccount={isOtherPersonAccount}
+                  />
+                </FormRow>
+                <FormRow label="Lo puse en">
+                  <AccountSelectorField
+                    bare
+                    accounts={sortedAccounts.filter((a) => !isOtherPersonAccount(a))}
+                    selectedId={loanAccountId}
+                    onSelect={setLoanAccountId}
+                    currency={cur}
+                    isOtherPersonAccount={isOtherPersonAccount}
+                  />
+                </FormRow>
+                <FormRow label="Monto">
+                  <FormInput
+                    placeholder="0.00"
+                    keyboardType="decimal-pad"
+                    value={loanAmount}
+                    onChangeText={setLoanAmount}
+                  />
+                </FormRow>
+                <FormRow label="Fecha">
+                  <DateField
+                    bare
+                    value={loanBetweenDate}
+                    onChange={setLoanBetweenDate}
+                    title="Fecha del préstamo"
+                  />
+                </FormRow>
+                <FormRow label="Nota">
+                  <FormInput
+                    placeholder="Ej. Para la renta"
+                    value={loanNotes}
+                    onChangeText={setLoanNotes}
+                  />
+                </FormRow>
+                <FormRow label="Devolver">
+                  <DateField
+                    bare
+                    value={loanDueDate}
+                    onChange={setLoanDueDate}
+                    placeholder="Opcional"
+                    title="¿Cuándo lo devuelves?"
+                  />
+                </FormRow>
+              </ListGroup>
+              {(() => {
+                const srcAcc = accountMap.get(loanSourceAccountId);
+                return srcAcc && isOtherPersonAccount(srcAcc) ? (
+                  <BannerBox
+                    tone="warning"
+                    title={`Este dinero es de ${srcAcc.ownerName?.trim() || 'otra persona'}. Recuerda devolverlo.`}
+                  />
+                ) : null;
+              })()}
+            </>
+          ) : (
+            <ListGroup>
+              <FormRow label="Persona">
+                <FormInput
+                  placeholder="Ej. Carlos, Mamá..."
+                  value={personName}
+                  onChangeText={setPersonName}
+                />
+              </FormRow>
+              <FormRow label="Monto">
+                <FormInput
+                  placeholder="0.00"
+                  keyboardType="decimal-pad"
+                  value={loanAmount}
+                  onChangeText={setLoanAmount}
+                />
+              </FormRow>
+              <FormRow label="Comisión">
+                <FormInput
+                  placeholder="0.00 (Opcional)"
+                  keyboardType="decimal-pad"
+                  value={loanFee}
+                  onChangeText={setLoanFee}
+                />
+              </FormRow>
+              <FormRow label="Categoría">
+                <FormInput
+                  placeholder="Ej. Netflix, Personal..."
+                  value={loanCategory}
+                  onChangeText={setLoanCategory}
+                />
+              </FormRow>
+              <FormRow label="Notas">
+                <FormInput placeholder="Opcional" value={loanNotes} onChangeText={setLoanNotes} />
+              </FormRow>
+              <FormRow label="Promesa">
+                <DateField bare value={loanDueDate} onChange={setLoanDueDate} placeholder="Opcional" title="Fecha de promesa" />
+              </FormRow>
+              <FormRow label="Cuenta">
+                <AccountSelectorField
+                  bare
+                  accounts={sortedAccounts}
+                  selectedId={loanAccountId}
+                  onSelect={setLoanAccountId}
+                  currency={cur}
+                  allowEmpty
+                  emptyLabel="Opcional"
+                  isOtherPersonAccount={isOtherPersonAccount}
+                />
+              </FormRow>
+            </ListGroup>
+          )}
         </BottomSheet>
       ) : null}
 
@@ -2338,11 +2479,20 @@ export default function ControlScreen() {
         </BottomSheet>
       ) : null}
 
-      {/* Hoja inferior: Abonar Préstamo */}
-      {payingLoanId ? (
+      {/* Hoja inferior: Abonar / Devolver Préstamo */}
+      {payingLoanId ? (() => {
+        const payingLoanTarget = loans.find((l) => l.id === payingLoanId);
+        const isPayingInterAccount = Boolean(
+          payingLoanTarget &&
+            (payingLoanTarget.sourceAccountId || payingLoanTarget.category === 'Entre cuentas')
+        );
+        const fromAccountsList = isPayingInterAccount
+          ? sortedAccounts.filter((a) => a.id !== payingLoanTarget?.sourceAccountId)
+          : sortedAccounts;
+        return (
         <BottomSheet
           visible={Boolean(payingLoanId)}
-          title="Registrar abono o cobro"
+          title={isPayingInterAccount ? 'Devolver préstamo' : 'Registrar abono o cobro'}
           onClose={() => {
             setPayingLoanId(null);
             setLoanPayAccountId('');
@@ -2351,11 +2501,11 @@ export default function ControlScreen() {
           }}
           footer={
             <Button
-              label="Guardar abono"
+              label={isPayingInterAccount ? 'Confirmar devolución' : 'Guardar abono'}
               onPress={async () => {
                 const payCur = accountMap.get(loanPayAccountId)?.currency || cur;
                 const amt = parseMoneyInput(loanPaymentInput, payCur);
-                const feeAmt = parseMoneyInput(loanPayFee, payCur);
+                const feeAmt = isPayingInterAccount ? 0 : parseMoneyInput(loanPayFee, payCur);
                 if (amt > 0) {
                   await registerLoanPayment(
                     payingLoanId,
@@ -2389,29 +2539,32 @@ export default function ControlScreen() {
                 title="Fecha del pago"
               />
             </FormRow>
-            <FormRow label="Comisión">
-              <FormInput
-                placeholder="0.00"
-                keyboardType="decimal-pad"
-                value={loanPayFee}
-                onChangeText={setLoanPayFee}
-              />
-            </FormRow>
-            <FormRow label="Cuenta">
+            {!isPayingInterAccount ? (
+              <FormRow label="Comisión">
+                <FormInput
+                  placeholder="0.00"
+                  keyboardType="decimal-pad"
+                  value={loanPayFee}
+                  onChangeText={setLoanPayFee}
+                />
+              </FormRow>
+            ) : null}
+            <FormRow label={isPayingInterAccount ? 'Desde' : 'Cuenta'}>
               <AccountSelectorField
                 bare
-                accounts={sortedAccounts}
+                accounts={fromAccountsList}
                 selectedId={loanPayAccountId}
                 onSelect={setLoanPayAccountId}
                 currency={cur}
-                allowEmpty
+                allowEmpty={!isPayingInterAccount}
                 emptyLabel="Opcional"
                 isOtherPersonAccount={isOtherPersonAccount}
               />
             </FormRow>
           </ListGroup>
         </BottomSheet>
-      ) : null}
+        );
+      })() : null}
 
       {/* Hoja inferior: Nueva / Editar Meta */}
       {showGoalModal ? (
@@ -2665,12 +2818,17 @@ export default function ControlScreen() {
                 danger: true,
                 onPress: async () => {
                   const lid = selectedLoanMenu.id;
+                  const isInterAccount = Boolean(
+                    selectedLoanMenu.sourceAccountId || selectedLoanMenu.category === 'Entre cuentas'
+                  );
                   const hasLinkedTx = transactions.some((t) => t.loanId === lid);
                   setSelectedLoanMenu(null);
                   if (hasLinkedTx) {
                     Alert.alert(
                       'Eliminar préstamo',
-                      '¿También quieres borrar los movimientos de este préstamo?',
+                      isInterAccount
+                        ? '¿También quieres deshacer la transferencia?'
+                        : '¿También quieres borrar los movimientos de este préstamo?',
                       [
                         { text: 'Cancelar', style: 'cancel' },
                         {
@@ -2681,7 +2839,7 @@ export default function ControlScreen() {
                           },
                         },
                         {
-                          text: 'Borrar movimientos',
+                          text: isInterAccount ? 'Deshacer transferencia' : 'Borrar movimientos',
                           style: 'destructive',
                           onPress: async () => {
                             const undoFn = await deleteLoanRecord(lid, true);

@@ -58,6 +58,16 @@ export interface TransferParams {
   fee?: number;
   description?: string;
   date: string;
+  loanId?: string;
+}
+
+export interface InterAccountLoanParams {
+  sourceAccountId: string;
+  destAccountId: string;
+  amount: number;
+  date?: string;
+  dueDate?: string;
+  note?: string;
 }
 
 export interface AccountUpdateChanges {
@@ -177,6 +187,7 @@ interface FinanceContextType {
     note?: string
   ) => Promise<void>;
   splitLoanByPerson: (loanId: string) => Promise<void>;
+  createInterAccountLoan: (params: InterAccountLoanParams) => Promise<void>;
   deleteLoanRecord: (
     loanId: string,
     deleteLinkedTransactions?: boolean
@@ -610,6 +621,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         dueDate: l.due_date ?? undefined,
         isSettled: Boolean(l.is_settled),
         accountId: l.account_id ?? undefined,
+        sourceAccountId: l.source_account_id ?? undefined,
       }));
       setLoans(mappedLoans);
 
@@ -1697,6 +1709,99 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     await refreshAll();
   };
 
+  const createInterAccountLoan = async (params: InterAccountLoanParams) => {
+    const cleanAmount = roundMoney2(params.amount);
+    if (!params.sourceAccountId || !params.destAccountId) return;
+    if (params.sourceAccountId === params.destAccountId || cleanAmount <= 0) return;
+
+    const db = await getDb();
+    const srcRow = await db.getFirstAsync<any>(`SELECT * FROM accounts WHERE id = ?`, [
+      params.sourceAccountId,
+    ]);
+    const dstRow = await db.getFirstAsync<any>(`SELECT * FROM accounts WHERE id = ?`, [
+      params.destAccountId,
+    ]);
+    if (!srcRow || !dstRow) return;
+
+    const srcAcc = accounts.find((a) => a.id === params.sourceAccountId);
+    const isSrcOther = srcAcc ? isOtherPersonAccount(srcAcc) : srcRow.is_other_person === 1;
+    const rawCustodian = isSrcOther ? srcRow.owner_name : srcRow.holder_name;
+    const custodian =
+      rawCustodian &&
+      typeof rawCustodian === 'string' &&
+      rawCustodian.trim().length > 0 &&
+      rawCustodian.trim().toLowerCase() !== 'yo'
+        ? rawCustodian.trim()
+        : '';
+    const lenderName = custodian ? `${srcRow.name} · ${custodian}` : srcRow.name;
+
+    const payDate =
+      params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : localDateKey();
+    const shouldApplyNow = payDate <= localDateKey();
+    const stamp = Date.now();
+    const loanId = `loan-between-${stamp}-${Math.random().toString(36).slice(2, 5)}`;
+    const txId = `tx-transfer-${stamp}-${Math.random().toString(36).slice(2, 5)}`;
+    const noteClean = params.note?.trim() || undefined;
+    const transferDesc = noteClean
+      ? `Préstamo entre cuentas (${noteClean}): ${srcRow.name} → ${dstRow.name}`
+      : `Préstamo entre cuentas: ${srcRow.name} → ${dstRow.name}`;
+
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `INSERT INTO transactions (
+          id, account_id, to_account_id, category_id, type, amount, fee, description, date, is_from_plaid, is_applied, loan_id
+        ) VALUES (?, ?, ?, 'cat-fees', 'transfer', ?, 0, ?, ?, 0, ?, ?)`,
+        [
+          txId,
+          params.sourceAccountId,
+          params.destAccountId,
+          cleanAmount,
+          transferDesc,
+          payDate,
+          shouldApplyNow ? 1 : 0,
+          loanId,
+        ]
+      );
+
+      if (shouldApplyNow) {
+        await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [
+          cleanAmount,
+          params.sourceAccountId,
+        ]);
+        if (dstRow.type === 'credit') {
+          await db.runAsync('UPDATE accounts SET balance = MAX(0, balance - ?) WHERE id = ?', [
+            cleanAmount,
+            params.destAccountId,
+          ]);
+        } else {
+          await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [
+            cleanAmount,
+            params.destAccountId,
+          ]);
+        }
+      }
+
+      await db.runAsync(
+        `INSERT INTO loans (
+          id, person_name, direction, total_amount, paid_amount, fee, category, notes, date, due_date, is_settled, account_id, source_account_id
+        ) VALUES (?, ?, 'borrowed', ?, 0, 0, 'Entre cuentas', ?, ?, ?, 0, ?, ?)`,
+        [
+          loanId,
+          lenderName,
+          cleanAmount,
+          noteClean ?? null,
+          payDate,
+          params.dueDate?.trim() || null,
+          params.destAccountId,
+          params.sourceAccountId,
+        ]
+      );
+    });
+
+    hapticSuccess();
+    await refreshAll();
+  };
+
   const registerLoanPayment = async (
     loanId: string,
     paymentAmount: number,
@@ -1713,8 +1818,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       total_amount: number;
       paid_amount: number;
       category: string | null;
+      account_id: string | null;
+      source_account_id: string | null;
     }>(
-      `SELECT id, person_name, direction, total_amount, paid_amount, category FROM loans WHERE id = ?`,
+      `SELECT id, person_name, direction, total_amount, paid_amount, category, account_id, source_account_id FROM loans WHERE id = ?`,
       [loanId]
     );
     const cleanInput = roundMoney2(paymentAmount);
@@ -1730,6 +1837,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const cleanFee = fee > 0 ? fee : 0;
     const payDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : localDateKey();
+    const isInterAccount = Boolean(row.source_account_id) || row.category === 'Entre cuentas';
+    const effectiveFromAccId = fromAccountId || row.account_id || undefined;
 
     await db.runAsync(
       `UPDATE loans SET paid_amount = ?, is_settled = ? WHERE id = ?`,
@@ -1742,7 +1851,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const paymentId = `lp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     await db.runAsync(
       `INSERT INTO loan_payments (id, loan_id, amount, date, account_id, note) VALUES (?, ?, ?, ?, ?, ?)`,
-      [paymentId, loanId, actualPayment, payDate, fromAccountId ?? null, note?.trim() || null]
+      [paymentId, loanId, actualPayment, payDate, effectiveFromAccId ?? null, note?.trim() || null]
     );
 
     if (settled === 1 && row.direction === 'lent' && row.category) {
@@ -1761,8 +1870,19 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     }
 
-    // Si indicó cuenta, registrar el movimiento correspondiente (sumando o descontando con su comisión)
-    if (fromAccountId) {
+    if (isInterAccount && row.source_account_id) {
+      if (effectiveFromAccId && effectiveFromAccId !== row.source_account_id) {
+        await transferBetweenAccounts({
+          fromAccountId: effectiveFromAccId,
+          toAccountId: row.source_account_id,
+          amount: actualPayment,
+          fee: 0,
+          description: `Devolución préstamo: ${row.person_name}`,
+          date: payDate,
+          loanId,
+        });
+      }
+    } else if (fromAccountId) {
       const catSuffix = row.category ? ` (${row.category})` : '';
       if (row.direction === 'lent') {
         // Me devolvieron dinero -> Ingreso a mi cuenta
@@ -1854,7 +1974,22 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         [r.account_id]
       );
       const isCreditCard = acc?.type === 'credit';
-      if (r.type === 'income') {
+      if (r.type === 'transfer' && r.to_account_id) {
+        const srcDelta = -(amt + feeVal) * factor;
+        await targetDb.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [
+          srcDelta,
+          r.account_id,
+        ]);
+        const toAcc = await targetDb.getFirstAsync<{ type: string }>(
+          'SELECT type FROM accounts WHERE id = ?',
+          [r.to_account_id]
+        );
+        const dstDelta = (toAcc?.type === 'credit' ? -amt : amt) * factor;
+        await targetDb.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [
+          dstDelta,
+          r.to_account_id,
+        ]);
+      } else if (r.type === 'income') {
         const netIncome = amt - feeVal;
         const delta = (isCreditCard ? -netIncome : netIncome) * factor;
         await targetDb.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [
@@ -1890,8 +2025,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return async () => {
       const restoreDb = await getDb();
       await restoreDb.runAsync(
-        `INSERT OR REPLACE INTO loans (id, person_name, direction, total_amount, paid_amount, fee, category, notes, date, due_date, is_settled, account_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO loans (id, person_name, direction, total_amount, paid_amount, fee, category, notes, date, due_date, is_settled, account_id, source_account_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           target.id,
           target.personName,
@@ -1905,6 +2040,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           target.dueDate ?? null,
           target.isSettled ? 1 : 0,
           target.accountId ?? null,
+          target.sourceAccountId ?? null,
         ]
       );
       for (const lp of savedPayments) {
@@ -2270,6 +2406,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     fee = 0,
     description,
     date,
+    loanId,
   }: TransferParams) => {
     if (fromAccountId === toAccountId || amount <= 0) return;
 
@@ -2280,16 +2417,26 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const todayStr = localDateKey();
     const shouldApplyNow = date <= todayStr;
 
-    const txId = `tx-transfer-${Date.now()}`;
+    const txId = `tx-transfer-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
     const autoDesc =
       description?.trim() ||
       `Transferencia: ${fromAcc?.name || 'Origen'} → ${toAcc?.name || 'Destino'}`;
 
     await db.runAsync(
       `INSERT INTO transactions (
-        id, account_id, to_account_id, category_id, type, amount, fee, description, date, is_from_plaid, is_applied
-      ) VALUES (?, ?, ?, 'cat-fees', 'transfer', ?, ?, ?, ?, 0, ?)`,
-      [txId, fromAccountId, toAccountId, amount, cleanFee, autoDesc, date, shouldApplyNow ? 1 : 0]
+        id, account_id, to_account_id, category_id, type, amount, fee, description, date, is_from_plaid, is_applied, loan_id
+      ) VALUES (?, ?, ?, 'cat-fees', 'transfer', ?, ?, ?, ?, 0, ?, ?)`,
+      [
+        txId,
+        fromAccountId,
+        toAccountId,
+        amount,
+        cleanFee,
+        autoDesc,
+        date,
+        shouldApplyNow ? 1 : 0,
+        loanId ?? null,
+      ]
     );
 
     if (shouldApplyNow) {
@@ -2323,6 +2470,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       date,
       isFromPlaid: false,
       isApplied: shouldApplyNow,
+      loanId,
     };
 
     setTransactions((prev) => [newTransfer, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
@@ -3035,8 +3183,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       for (const l of parsed.loans || []) {
         await db.runAsync(
-          `INSERT INTO loans (id, person_name, direction, total_amount, paid_amount, fee, category, notes, date, due_date, is_settled, account_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO loans (id, person_name, direction, total_amount, paid_amount, fee, category, notes, date, due_date, is_settled, account_id, source_account_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             l.id,
             l.personName,
@@ -3050,6 +3198,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
             l.dueDate ?? null,
             l.isSettled ? 1 : 0,
             l.accountId ?? null,
+            l.sourceAccountId ?? null,
           ]
         );
       }
@@ -3282,6 +3431,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       updateLoanRecord,
       registerLoanPayment,
       splitLoanByPerson,
+      createInterAccountLoan,
       deleteLoanRecord,
       clearSettledLoans,
       addInstallmentDebt,

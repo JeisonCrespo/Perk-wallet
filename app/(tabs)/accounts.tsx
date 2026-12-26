@@ -82,6 +82,7 @@ export default function AccountsScreen() {
   const { hidden, mask } = usePrivacy();
   const {
     accounts,
+    loans,
     transactions,
     includedTotalBalance,
     ownSavingsBalance,
@@ -214,6 +215,18 @@ export default function AccountsScreen() {
     () => currencyAccounts.filter((a) => !isOtherPersonAccount(a) && isOwnSavingsAccount(a)),
     [currencyAccounts, isOtherPersonAccount, isOwnSavingsAccount]
   );
+
+  const lentPendingBySourceMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const l of loans) {
+      if (l.isSettled || !l.sourceAccountId) continue;
+      const rem = Math.max(0, l.totalAmount - l.paidAmount);
+      if (rem > 0) {
+        map.set(l.sourceAccountId, (map.get(l.sourceAccountId) || 0) + rem);
+      }
+    }
+    return map;
+  }, [loans]);
 
   const otherPeopleAccounts = useMemo(
     () => currencyAccounts.filter((a) => isOtherPersonAccount(a)),
@@ -600,6 +613,7 @@ export default function AccountsScreen() {
             <ListGroup>
               {myActiveAccounts.map((acc, idx) => {
                 const isFirst = idx === 0;
+                const lentPending = lentPendingBySourceMap.get(acc.id) || 0;
                 const visibleMask =
                   acc.mask && acc.mask.toUpperCase() !== 'CASH' && !isCashAccount(acc)
                     ? acc.mask
@@ -610,6 +624,10 @@ export default function AccountsScreen() {
                 const sub = visibleMask
                   ? `${holderLabel}•• ${visibleMask} · ${acc.institution}`
                   : `${holderLabel}${acc.institution}`;
+                const lentText =
+                  lentPending > 0
+                    ? `Prestado: ${mask(formatMoney(lentPending, cur))} · por devolver`
+                    : '';
                 return (
                   <ListRow
                     key={acc.id}
@@ -621,8 +639,14 @@ export default function AccountsScreen() {
                     }
                     title={acc.name}
                     titleLines={2}
-                    subtitle={sub}
-                    subtitleAccessory={isFirst ? <Badge label="PRINCIPAL" /> : undefined}
+                    subtitle={lentText ? `${sub} · ${lentText}` : sub}
+                    subtitleAccessory={
+                      isFirst ? (
+                        <Badge label="PRINCIPAL" />
+                      ) : lentText ? (
+                        <Badge label={lentText} tone="warning" />
+                      ) : undefined
+                    }
                     right={
                       <Row gap={6}>
                         <Amount formatted={mask(formatMoney(acc.balance, cur, true))} />
@@ -664,6 +688,11 @@ export default function AccountsScreen() {
           >
             <ListGroup>
               {mySavingsAccounts.map((acc) => {
+                const lentPending = lentPendingBySourceMap.get(acc.id) || 0;
+                const lentText =
+                  lentPending > 0
+                    ? `Prestado: ${mask(formatMoney(lentPending, cur))} · por devolver`
+                    : '';
                 const sub = `Ahorro · ${formatHolderSubtitle(acc.holderName)}`;
                 return (
                   <ListRow
@@ -677,6 +706,9 @@ export default function AccountsScreen() {
                     title={acc.name}
                     titleLines={2}
                     subtitle={sub}
+                    subtitleAccessory={
+                      lentText ? <Badge label={lentText} tone="warning" /> : undefined
+                    }
                     right={
                       <Row gap={6}>
                         <Amount
@@ -802,13 +834,22 @@ export default function AccountsScreen() {
             );
           })()}
           <ListGroup>
-            {otherPeopleAccounts.map((sep) => (
+            {otherPeopleAccounts.map((sep) => {
+              const lentPending = lentPendingBySourceMap.get(sep.id) || 0;
+              const lentText =
+                lentPending > 0
+                  ? `Prestado: ${mask(formatMoney(lentPending, cur))} · por devolver`
+                  : '';
+              return (
               <ListRow
                 key={sep.id}
                 left={<IconTile letter={(sep.ownerName || sep.name).charAt(0).toUpperCase()} color={sep.color} />}
                 title={sep.ownerName?.trim() || 'Cuenta separada'}
                 titleLines={2}
                 subtitle={`${sep.name} · ${sep.institution}`}
+                subtitleAccessory={
+                  lentText ? <Badge label={lentText} tone="warning" /> : undefined
+                }
                 right={
                   <Row gap={6}>
                     <Amount formatted={hideOtherMoney ? '••••' : mask(formatMoney(sep.balance, cur, true))} />
@@ -833,7 +874,8 @@ export default function AccountsScreen() {
                   setAccountMenuTarget(sep);
                 }}
               />
-            ))}
+              );
+            })}
           </ListGroup>
         </BottomSheet>
       ) : null}

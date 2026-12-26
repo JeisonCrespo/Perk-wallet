@@ -205,6 +205,7 @@ export default function DashboardScreen() {
     addTransaction,
     updateTransaction,
     transferBetweenAccounts,
+    createInterAccountLoan,
     deleteTransaction,
     confirmRecurringItem,
     postponeRecurringItem,
@@ -286,6 +287,8 @@ export default function DashboardScreen() {
 
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [toAccountId, setToAccountId] = useState<string>('');
+  const [isTransferLoan, setIsTransferLoan] = useState(false);
+  const [transferLoanDueDate, setTransferLoanDueDate] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
   const [isAntExpense, setIsAntExpense] = useState(false);
   const [remitCountry, setRemitCountry] = useState('Colombia');
@@ -437,6 +440,8 @@ export default function DashboardScreen() {
     setDescription('');
     setTxDate(today);
     setIsAntExpense(false);
+    setIsTransferLoan(false);
+    setTransferLoanDueDate('');
     setRemitCountry('Colombia');
     setRemitRate('');
     setShowRemitCountryPicker(false);
@@ -485,15 +490,26 @@ export default function DashboardScreen() {
           );
           return;
         }
-        await transferBetweenAccounts({
-          fromAccountId: selectedAccountId,
-          toAccountId,
-          amount: parsedAmount,
-          fee: parsedFee,
-          description: description.trim() || undefined,
-          date: txDate || today,
-        });
-        hapticSuccess();
+        if (isTransferLoan) {
+          await createInterAccountLoan({
+            sourceAccountId: selectedAccountId,
+            destAccountId: toAccountId,
+            amount: parsedAmount,
+            date: txDate || today,
+            dueDate: transferLoanDueDate.trim() || undefined,
+            note: description.trim() || undefined,
+          });
+        } else {
+          await transferBetweenAccounts({
+            fromAccountId: selectedAccountId,
+            toAccountId,
+            amount: parsedAmount,
+            fee: parsedFee,
+            description: description.trim() || undefined,
+            date: txDate || today,
+          });
+          hapticSuccess();
+        }
         setShowAddModal(false);
         return;
       }
@@ -1120,6 +1136,45 @@ export default function DashboardScreen() {
               </Row>
             </FormRow>
           </ListGroup>
+
+          {txType === 'transfer' ? (
+            <>
+              <ListGroup>
+                <SettingRow
+                  title="Es un préstamo, lo voy a devolver"
+                  subtitle="Registra la deuda en Control y recuerda devolverlo"
+                  right={
+                    <Toggle
+                      value={isTransferLoan}
+                      onChange={setIsTransferLoan}
+                      label="Es un préstamo, lo voy a devolver"
+                    />
+                  }
+                />
+                {isTransferLoan ? (
+                  <FormRow label="Devolver">
+                    <DateField
+                      bare
+                      value={transferLoanDueDate}
+                      onChange={setTransferLoanDueDate}
+                      placeholder="Opcional"
+                      title="¿Cuándo lo devuelves?"
+                    />
+                  </FormRow>
+                ) : null}
+              </ListGroup>
+              {isTransferLoan &&
+              (() => {
+                const srcAcc = accountMap.get(selectedAccountId);
+                return srcAcc && isOtherPersonAccount(srcAcc) ? (
+                  <BannerBox
+                    tone="warning"
+                    title={`Este dinero es de ${srcAcc.ownerName?.trim() || 'otra persona'}. Recuerda devolverlo.`}
+                  />
+                ) : null;
+              })()}
+            </>
+          ) : null}
 
           {txType === 'expense' ? (
             <ListGroup>
