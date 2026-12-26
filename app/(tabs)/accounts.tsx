@@ -8,9 +8,10 @@ import {
   ChevronDown,
   ChevronRight,
   CreditCard,
+  Edit3,
+  Ellipsis,
   Eye,
   EyeOff,
-  PiggyBank,
   Plus,
   Trash2,
   Zap,
@@ -24,6 +25,7 @@ import {
 import { AccountType, BankAccount } from '../../src/types/finance';
 import { AccountSelectorField } from '../../src/components/PickerModal';
 import { DraggableAccountList } from '../../src/components/DraggableAccountList';
+import { ImportMovementsSheet } from '../../src/components/ImportMovementsSheet';
 import { useTheme } from '../../src/context/ThemeContext';
 import { formatMoney } from '../../src/constants/currencies';
 import { formatMoneyWhole, pluralCount } from '../../src/utils/formatters';
@@ -80,6 +82,7 @@ export default function AccountsScreen() {
   const { hidden, mask } = usePrivacy();
   const {
     accounts,
+    transactions,
     includedTotalBalance,
     ownSavingsBalance,
     otherPeopleTotalBalance,
@@ -89,13 +92,10 @@ export default function AccountsScreen() {
     toggleHideSavings,
     isOtherPersonAccount,
     isOwnSavingsAccount,
-    toggleAccountIncludeInTotal,
     connectCustomUSBank,
-    updateAccountBalanceAndMask,
+    updateAccount,
     addManualAccount,
-    updateCreditCardDetails,
     transferBetweenAccounts,
-    importBankMovementsText,
     deleteAccount,
     reorderAccounts,
     userProfile,
@@ -111,7 +111,7 @@ export default function AccountsScreen() {
   useEffect(() => {
     setNewAccCurrency(cur);
   }, [cur]);
-  const availableBanks = useMemo(() => getBanksForCurrency(newAccCurrency), [newAccCurrency]);
+  const [bankPickerMode, setBankPickerMode] = useState<'create' | 'edit'>('create');
   const [showBankPickerModal, setShowBankPickerModal] = useState(false);
   const [bankSearch, setBankSearch] = useState('');
 
@@ -129,7 +129,6 @@ export default function AccountsScreen() {
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showSmartImportModal, setShowSmartImportModal] = useState(false);
   const [showOtherMoneySheet, setShowOtherMoneySheet] = useState(false);
-  const [smartImportText, setSmartImportText] = useState('');
   const [smartImportAccId, setSmartImportAccId] = useState('');
 
   const [selectedBankTemplate, setSelectedBankTemplate] = useState<USBankTemplate>(US_MAJOR_BANKS[0]);
@@ -140,6 +139,7 @@ export default function AccountsScreen() {
   const [usBankIncludeTotal, setUsBankIncludeTotal] = useState(true);
   const [usBankOwnerName, setUsBankOwnerName] = useState('');
   const [usBankIsOtherPerson, setUsBankIsOtherPerson] = useState(false);
+  const [usBankHolderName, setUsBankHolderName] = useState('');
   const [usBankCreditLimit, setUsBankCreditLimit] = useState('');
   const [usBankClosingDay, setUsBankClosingDay] = useState('');
   const [usBankDueDay, setUsBankDueDay] = useState('');
@@ -151,21 +151,28 @@ export default function AccountsScreen() {
   const [includeInTotal, setIncludeInTotal] = useState(true);
   const [manualOwnerName, setManualOwnerName] = useState('');
   const [manualIsOtherPerson, setManualIsOtherPerson] = useState(false);
+  const [manualHolderName, setManualHolderName] = useState('');
   const [creditLimit, setCreditLimit] = useState('');
   const [closingDay, setClosingDay] = useState('');
   const [dueDay, setDueDay] = useState('');
 
-  const [editingCard, setEditingCard] = useState<BankAccount | null>(null);
-  const [editLimit, setEditLimit] = useState('');
-  const [editClosing, setEditClosing] = useState('');
-  const [editDue, setEditDue] = useState('');
-
   const [editingAccount, setEditingAccount] = useState<BankAccount | null>(null);
+  const [accountMenuTarget, setAccountMenuTarget] = useState<BankAccount | null>(null);
   const [editAccName, setEditAccName] = useState('');
+  const [editAccInstitution, setEditAccInstitution] = useState('');
+  const [editAccColor, setEditAccColor] = useState(DEFAULT_ACCOUNT_COLOR);
+  const [editAccType, setEditAccType] = useState<AccountType>('checking');
   const [editAccBalance, setEditAccBalance] = useState('');
   const [editAccMask, setEditAccMask] = useState('');
   const [editAccOwnerName, setEditAccOwnerName] = useState('');
   const [editAccIsOtherPerson, setEditAccIsOtherPerson] = useState(false);
+  const [editAccHolderName, setEditAccHolderName] = useState('');
+  const [editAccIncludeInTotal, setEditAccIncludeInTotal] = useState(true);
+  const [editAccIsPrimary, setEditAccIsPrimary] = useState(false);
+  const [editAccCreditLimit, setEditAccCreditLimit] = useState('');
+  const [editAccClosingDay, setEditAccClosingDay] = useState('');
+  const [editAccDueDay, setEditAccDueDay] = useState('');
+  const [reorderGroup, setReorderGroup] = useState<'checking' | 'savings'>('checking');
 
   const [fromAccId, setFromAccId] = useState('');
   const [toAccId, setToAccId] = useState('');
@@ -236,6 +243,51 @@ export default function AccountsScreen() {
     }
   };
 
+  const isCashTemplate =
+    selectedBankTemplate.id === 'efectivo' || selectedBankTemplate.defaultMask === 'CASH';
+
+  const isCashAccount = (acc: BankAccount): boolean =>
+    acc.type === 'cash' ||
+    (acc.mask || '').toUpperCase() === 'CASH' ||
+    /efectivo/i.test(acc.institution);
+
+  const formatHolderSubtitle = (holderName?: string): string => {
+    const clean = holderName?.trim() || '';
+    if (!clean || clean.toLowerCase() === 'yo') return 'Lo guardo yo';
+    return `Lo guarda ${clean}`;
+  };
+
+  const openUSBankModal = () => {
+    setNewAccCurrency(cur);
+    const list = getBanksForCurrency(cur);
+    handleSelectUSBankTemplate(list[0] || US_MAJOR_BANKS[0], 'checking');
+    setUsBankBalance('');
+    setUsBankMask('');
+    setUsBankOwnerName('');
+    setUsBankIsOtherPerson(false);
+    setUsBankHolderName('');
+    setUsBankIncludeTotal(true);
+    setUsBankCreditLimit('');
+    setUsBankClosingDay('');
+    setUsBankDueDay('');
+    setShowUSBankModal(true);
+  };
+
+  const openManualModal = () => {
+    setName('');
+    setInstitution('');
+    setBalance('');
+    setAccountType('checking');
+    setIncludeInTotal(true);
+    setManualOwnerName('');
+    setManualIsOtherPerson(false);
+    setManualHolderName('');
+    setCreditLimit('');
+    setClosingDay('');
+    setDueDay('');
+    setShowManualModal(true);
+  };
+
   const handleConnectDirectUSBank = async () => {
     const targetCur = newAccCurrency || cur;
     const parsedBal = parseMoneyInput(usBankBalance, targetCur);
@@ -244,7 +296,7 @@ export default function AccountsScreen() {
     await connectCustomUSBank({
       name: finalName,
       institution: selectedBankTemplate.institution,
-      mask: usBankMask.trim() || selectedBankTemplate.defaultMask,
+      mask: isCashTemplate ? undefined : usBankMask.trim() || selectedBankTemplate.defaultMask,
       type: usBankAccountType,
       balance: parsedBal,
       currency: targetCur,
@@ -252,6 +304,10 @@ export default function AccountsScreen() {
       color: selectedBankTemplate.color,
       ownerName: usBankIsOtherPerson ? usBankOwnerName.trim() || undefined : usBankOwnerName.trim() || undefined,
       isOtherPerson: usBankIsOtherPerson,
+      holderName:
+        !usBankIsOtherPerson && usBankAccountType !== 'credit'
+          ? usBankHolderName.trim() || undefined
+          : undefined,
       creditLimit: usBankAccountType === 'credit' ? parseMoneyInput(usBankCreditLimit, targetCur) : 0,
       closingDay: usBankAccountType === 'credit' ? parseInt(usBankClosingDay, 10) || 0 : 0,
       dueDay: usBankAccountType === 'credit' ? parseInt(usBankDueDay, 10) || 0 : 0,
@@ -261,6 +317,7 @@ export default function AccountsScreen() {
     setUsBankMask('');
     setUsBankOwnerName('');
     setUsBankIsOtherPerson(false);
+    setUsBankHolderName('');
     setUsBankCreditLimit('');
     setUsBankClosingDay('');
     setUsBankDueDay('');
@@ -282,6 +339,10 @@ export default function AccountsScreen() {
       color: accountType === 'credit' ? DEFAULT_CREDIT_COLOR : DEFAULT_ACCOUNT_COLOR,
       ownerName: manualOwnerName.trim() || undefined,
       isOtherPerson: manualIsOtherPerson,
+      holderName:
+        !manualIsOtherPerson && accountType !== 'credit'
+          ? manualHolderName.trim() || undefined
+          : undefined,
       creditLimit: accountType === 'credit' ? parseMoneyInput(creditLimit, cur) : 0,
       closingDay: accountType === 'credit' ? parseInt(closingDay, 10) || 0 : 0,
       dueDay: accountType === 'credit' ? parseInt(dueDay, 10) || 0 : 0,
@@ -292,6 +353,7 @@ export default function AccountsScreen() {
     setBalance('');
     setManualOwnerName('');
     setManualIsOtherPerson(false);
+    setManualHolderName('');
     setCreditLimit('');
     setClosingDay('');
     setDueDay('');
@@ -299,16 +361,117 @@ export default function AccountsScreen() {
     hapticSuccess();
   };
 
-  const handleSaveCreditCardSettings = async () => {
-    if (!editingCard) return;
-    await updateCreditCardDetails(
-      editingCard.id,
-      parseMoneyInput(editLimit, editingCard.currency || cur),
-      parseInt(editClosing, 10) || 0,
-      parseInt(editDue, 10) || 0
+  const isEditCash = useMemo(
+    () =>
+      editAccType === 'cash' ||
+      /efectivo/i.test(editAccInstitution) ||
+      (editingAccount ? isCashAccount(editingAccount) && !editAccInstitution : false),
+    [editAccType, editAccInstitution, editingAccount]
+  );
+
+  const pickerCurrency = bankPickerMode === 'edit' ? editAccCurrency : newAccCurrency;
+  const availableBanks = useMemo(() => getBanksForCurrency(pickerCurrency), [pickerCurrency]);
+
+  const confirmDeleteAccount = (target: BankAccount) => {
+    Alert.alert(
+      'Eliminar cuenta',
+      `¿Seguro que deseas eliminar "${target.name}"? También se eliminarán sus movimientos.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            await deleteAccount(target.id);
+            setAccountMenuTarget(null);
+            if (editingAccount?.id === target.id) {
+              setEditingAccount(null);
+            }
+          },
+        },
+      ]
     );
-    setEditingCard(null);
-    hapticSuccess();
+  };
+
+  const openEditAccount = (acc: BankAccount) => {
+    setEditingAccount(acc);
+    setEditAccName(acc.name);
+    setEditAccInstitution(acc.institution);
+    setEditAccColor(acc.color || DEFAULT_ACCOUNT_COLOR);
+    setEditAccType(acc.type === 'cash' ? 'checking' : acc.type);
+    setEditAccBalance(String(acc.balance));
+    setEditAccMask(acc.mask && acc.mask.toUpperCase() !== 'CASH' && !isCashAccount(acc) ? acc.mask : '');
+    setEditAccOwnerName(acc.ownerName || '');
+    setEditAccIsOtherPerson(isOtherPersonAccount(acc));
+    setEditAccHolderName(acc.holderName || '');
+    setEditAccIncludeInTotal(Boolean(acc.includeInTotal));
+    setEditAccIsPrimary(myActiveAccounts[0]?.id === acc.id);
+    setEditAccCreditLimit(acc.creditLimit ? String(acc.creditLimit) : '');
+    setEditAccClosingDay(acc.closingDay ? String(acc.closingDay) : '');
+    setEditAccDueDay(acc.dueDay ? String(acc.dueDay) : '');
+    setEditAccCurrency(acc.currency || cur);
+  };
+
+  const handleSaveEditAccount = async () => {
+    if (!editingAccount) return;
+    const targetAcc = editingAccount;
+    const finalCurrency = editAccCurrency || targetAcc.currency || cur;
+    const finalType: AccountType =
+      editAccType === 'checking' && /efectivo/i.test(editAccInstitution)
+        ? 'cash'
+        : editAccType;
+
+    const commitSave = async () => {
+      await updateAccount(targetAcc.id, {
+        name: editAccName.trim() || targetAcc.name,
+        institution: editAccInstitution.trim() || targetAcc.institution,
+        type: finalType,
+        mask: isEditCash ? undefined : editAccMask,
+        balance: parseMoneyInput(editAccBalance, finalCurrency),
+        currency: finalCurrency,
+        includeInTotal: editAccIsOtherPerson
+          ? false
+          : finalType === 'credit'
+          ? false
+          : editAccIncludeInTotal,
+        isOtherPerson: editAccIsOtherPerson,
+        ownerName: editAccOwnerName,
+        holderName: editAccHolderName,
+        color: editAccColor,
+        creditLimit:
+          finalType === 'credit' ? parseMoneyInput(editAccCreditLimit, finalCurrency) : 0,
+        closingDay: finalType === 'credit' ? parseInt(editAccClosingDay, 10) || 0 : 0,
+        dueDay: finalType === 'credit' ? parseInt(editAccDueDay, 10) || 0 : 0,
+        isPrimary:
+          !editAccIsOtherPerson && (finalType === 'checking' || finalType === 'cash')
+            ? editAccIsPrimary
+            : undefined,
+      });
+      setEditingAccount(null);
+      hapticSuccess();
+    };
+
+    const hasMovements = transactions.some(
+      (t) => t.accountId === targetAcc.id || t.toAccountId === targetAcc.id
+    );
+    if (hasMovements && finalCurrency !== (targetAcc.currency || 'USD')) {
+      Alert.alert(
+        'Cambio de moneda',
+        'Tus movimientos se quedan con el monto que tienen, no se convierten a la nueva moneda.',
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: 'Guardar',
+            onPress: () => {
+              void commitSave();
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    await commitSave();
   };
 
   const openTransferModal = () => {
@@ -348,19 +511,9 @@ export default function AccountsScreen() {
     setShowTransferModal(false);
   };
 
-  const openEditAccount = (acc: BankAccount) => {
-    setEditingAccount(acc);
-    setEditAccName(acc.name);
-    setEditAccBalance(String(acc.balance));
-    setEditAccMask(acc.mask || '');
-    setEditAccOwnerName(acc.ownerName || '');
-    setEditAccIsOtherPerson(isOtherPersonAccount(acc));
-    setEditAccCurrency(acc.currency || cur);
-  };
-
-  const ownDisplayAccounts = useMemo(
-    () => [...myActiveAccounts, ...mySavingsAccounts],
-    [myActiveAccounts, mySavingsAccounts]
+  const myActiveTotal = useMemo(
+    () => myActiveAccounts.reduce((sum, a) => sum + a.balance, 0),
+    [myActiveAccounts]
   );
 
   return (
@@ -378,21 +531,20 @@ export default function AccountsScreen() {
               <IconButton
                 icon={ArrowUpDown}
                 label="Reordenar cuentas"
-                onPress={() => setShowReorderModal(true)}
+                onPress={() => {
+                  setReorderGroup(
+                    myActiveAccounts.length === 0 && mySavingsAccounts.length > 0
+                      ? 'savings'
+                      : 'checking'
+                  );
+                  setShowReorderModal(true);
+                }}
               />
               <IconButton
                 icon={Plus}
                 label="Agregar cuenta"
                 variant="primary"
-                onPress={() => {
-                  setNewAccCurrency(cur);
-                  const list = getBanksForCurrency(cur);
-                  handleSelectUSBankTemplate(list[0] || US_MAJOR_BANKS[0], 'checking');
-                  setUsBankOwnerName('');
-                  setUsBankBalance('');
-                  setUsBankIncludeTotal(true);
-                  setShowUSBankModal(true);
-                }}
+                onPress={openUSBankModal}
               />
             </>
           }
@@ -431,25 +583,33 @@ export default function AccountsScreen() {
           );
         })()}
 
-        <Section header={<Overline>Cuentas</Overline>}>
-          {ownDisplayAccounts.length === 0 ? (
+        {myActiveAccounts.length === 0 && mySavingsAccounts.length === 0 && creditCards.length === 0 ? (
+          <Section header={<Overline>Cuentas</Overline>}>
             <EmptyState
               icon={CreditCard}
               title="Sin cuentas registradas"
               text="Agrega tu banco, tarjeta o efectivo para empezar."
               actionLabel="Agregar cuenta"
-              onAction={() => setShowUSBankModal(true)}
+              onAction={openUSBankModal}
             />
-          ) : (
+          </Section>
+        ) : null}
+
+        {myActiveAccounts.length > 0 ? (
+          <Section header={<Overline>{`Cuentas · ${mask(formatMoneyWhole(myActiveTotal, cur))}`}</Overline>}>
             <ListGroup>
-              {ownDisplayAccounts.map((acc, idx) => {
-                const isFirst = idx === 0 && !isOwnSavingsAccount(acc);
-                const isSav = isOwnSavingsAccount(acc);
-                const sub = isSav
-                  ? `Ahorro · ${acc.institution}`
-                  : acc.mask
-                  ? `•• ${acc.mask} · ${acc.institution}`
-                  : acc.institution;
+              {myActiveAccounts.map((acc, idx) => {
+                const isFirst = idx === 0;
+                const visibleMask =
+                  acc.mask && acc.mask.toUpperCase() !== 'CASH' && !isCashAccount(acc)
+                    ? acc.mask
+                    : undefined;
+                const holderLabel = acc.holderName?.trim()
+                  ? `${formatHolderSubtitle(acc.holderName)} · `
+                  : '';
+                const sub = visibleMask
+                  ? `${holderLabel}•• ${visibleMask} · ${acc.institution}`
+                  : `${holderLabel}${acc.institution}`;
                 return (
                   <ListRow
                     key={acc.id}
@@ -460,20 +620,85 @@ export default function AccountsScreen() {
                       />
                     }
                     title={acc.name}
+                    titleLines={2}
                     subtitle={sub}
                     subtitleAccessory={isFirst ? <Badge label="PRINCIPAL" /> : undefined}
                     right={
-                      <Amount
-                        formatted={isSav && hideSavings ? '••••' : mask(formatMoney(acc.balance, cur, true))}
-                      />
+                      <Row gap={6}>
+                        <Amount formatted={mask(formatMoney(acc.balance, cur, true))} />
+                        <IconButton
+                          icon={Ellipsis}
+                          label="Opciones de cuenta"
+                          variant="alt"
+                          size={32}
+                          onPress={() => setAccountMenuTarget(acc)}
+                        />
+                      </Row>
                     }
                     onPress={() => openEditAccount(acc)}
+                    onLongPress={() => setAccountMenuTarget(acc)}
                   />
                 );
               })}
             </ListGroup>
-          )}
-        </Section>
+          </Section>
+        ) : null}
+
+        {mySavingsAccounts.length > 0 ? (
+          <Section
+            header={
+              <Row between>
+                <Overline>
+                  {`Ahorros · ${hideSavings ? '••••' : mask(formatMoneyWhole(ownSavingsBalance, cur))}`}
+                </Overline>
+                <Row gap={8}>
+                  <Text style={[T.caption, { color: c.textSecondary }]}>Sumar al disponible</Text>
+                  <Toggle
+                    value={!hideSavings}
+                    onChange={() => toggleHideSavings()}
+                    label="Sumar al disponible"
+                  />
+                </Row>
+              </Row>
+            }
+          >
+            <ListGroup>
+              {mySavingsAccounts.map((acc) => {
+                const sub = `Ahorro · ${formatHolderSubtitle(acc.holderName)}`;
+                return (
+                  <ListRow
+                    key={acc.id}
+                    left={
+                      <IconTile
+                        letter={acc.name.charAt(0).toUpperCase()}
+                        color={acc.color}
+                      />
+                    }
+                    title={acc.name}
+                    titleLines={2}
+                    subtitle={sub}
+                    right={
+                      <Row gap={6}>
+                        <Amount
+                          formatted={hideSavings ? '••••' : mask(formatMoney(acc.balance, cur, true))}
+                        />
+                        <IconButton
+                          icon={Ellipsis}
+                          label="Opciones de cuenta"
+                          variant="alt"
+                          size={32}
+                          onPress={() => setAccountMenuTarget(acc)}
+                        />
+                      </Row>
+                    }
+                    onPress={() => openEditAccount(acc)}
+                    onLongPress={() => setAccountMenuTarget(acc)}
+                  />
+                );
+              })}
+            </ListGroup>
+          </Section>
+        ) : null}
 
         {creditCards.length > 0 ? (
           <Section header={<Overline>Tarjetas de crédito</Overline>}>
@@ -510,34 +735,13 @@ export default function AccountsScreen() {
                       />
                     ) : undefined
                   }
-                  onPress={() => {
-                    setEditingCard(card);
-                    setEditLimit(card.creditLimit ? String(card.creditLimit) : '');
-                    setEditClosing(card.closingDay ? String(card.closingDay) : '');
-                    setEditDue(card.dueDay ? String(card.dueDay) : '');
-                  }}
+                  onPress={() => openEditAccount(card)}
+                  onLongPress={() => setAccountMenuTarget(card)}
+                  onMenuPress={() => setAccountMenuTarget(card)}
                 />
               );
             })}
           </Section>
-        ) : null}
-
-        {mySavingsAccounts.length > 0 ? (
-          <ListGroup>
-            <SettingRow
-              icon={PiggyBank}
-              tone="primary"
-              title="Mis cuentas de ahorro"
-              subtitle={`${pluralCount(mySavingsAccounts.length, 'cuenta', 'cuentas')} · ${mask(formatMoneyWhole(ownSavingsBalance, cur))}`}
-              right={
-                <Toggle
-                  value={!hideSavings}
-                  onChange={() => toggleHideSavings()}
-                  label="Mostrar ahorros"
-                />
-              }
-            />
-          </ListGroup>
         ) : null}
 
         {otherPeopleAccounts.length > 0 ? (
@@ -551,8 +755,8 @@ export default function AccountsScreen() {
         <BannerBox
           icon={Zap}
           tone="primary"
-          title="Importar de Google Billetera / Alertas / CSV"
-          subtitle="Pega notificaciones de Wells Fargo, Chase, Truist, PayPal o Uber."
+          title="Importar de Google Billetera / Alertas / CSV / Captura"
+          subtitle="Pega notificaciones, CSV o sube una captura de tu banco."
           right={<ChevronRight size={18} color={c.primary} />}
           onPress={() => {
             setSmartImportAccId(accounts[0]?.id || '');
@@ -564,10 +768,7 @@ export default function AccountsScreen() {
           label="Agregar cuenta manual o efectivo"
           icon={Plus}
           variant="secondary"
-          onPress={() => {
-            setManualOwnerName('');
-            setShowManualModal(true);
-          }}
+          onPress={openManualModal}
         />
       </Screen>
 
@@ -606,11 +807,30 @@ export default function AccountsScreen() {
                 key={sep.id}
                 left={<IconTile letter={(sep.ownerName || sep.name).charAt(0).toUpperCase()} color={sep.color} />}
                 title={sep.ownerName?.trim() || 'Cuenta separada'}
+                titleLines={2}
                 subtitle={`${sep.name} · ${sep.institution}`}
-                right={<Amount formatted={hideOtherMoney ? '••••' : mask(formatMoney(sep.balance, cur, true))} />}
+                right={
+                  <Row gap={6}>
+                    <Amount formatted={hideOtherMoney ? '••••' : mask(formatMoney(sep.balance, cur, true))} />
+                    <IconButton
+                      icon={Ellipsis}
+                      label="Opciones de cuenta"
+                      variant="alt"
+                      size={32}
+                      onPress={() => {
+                        setShowOtherMoneySheet(false);
+                        setAccountMenuTarget(sep);
+                      }}
+                    />
+                  </Row>
+                }
                 onPress={() => {
                   setShowOtherMoneySheet(false);
                   openEditAccount(sep);
+                }}
+                onLongPress={() => {
+                  setShowOtherMoneySheet(false);
+                  setAccountMenuTarget(sep);
                 }}
               />
             ))}
@@ -618,57 +838,103 @@ export default function AccountsScreen() {
         </BottomSheet>
       ) : null}
 
+      {/* Hoja inferior: Menú rápido de cuenta */}
+      {accountMenuTarget ? (
+        <BottomSheet
+          visible={Boolean(accountMenuTarget)}
+          title={accountMenuTarget.name}
+          onClose={() => setAccountMenuTarget(null)}
+        >
+          <OptionRow
+            left={<IconTile icon={Edit3} tone="info" />}
+            title="Editar"
+            onPress={() => {
+              const target = accountMenuTarget;
+              setAccountMenuTarget(null);
+              openEditAccount(target);
+            }}
+          />
+          <OptionRow
+            left={<IconTile icon={Trash2} tone="danger" />}
+            title="Eliminar"
+            danger
+            onPress={() => confirmDeleteAccount(accountMenuTarget)}
+          />
+        </BottomSheet>
+      ) : null}
+
       {/* Hoja inferior: Editar cuenta */}
       {editingAccount ? (
         <BottomSheet
-          visible={Boolean(editingAccount)}
-          title={`Editar: ${editingAccount.name}`}
+          visible={Boolean(editingAccount) && !showBankPickerModal}
+          title="Editar cuenta"
+          subtitle={editingAccount.name}
           onClose={() => setEditingAccount(null)}
           footer={
-            <Row gap={S.tileGap}>
-              <Button
-                label="Eliminar"
-                icon={Trash2}
-                variant="danger"
-                onPress={() => {
-                  const target = editingAccount;
-                  Alert.alert(
-                    'Eliminar cuenta',
-                    `¿Seguro que deseas eliminar "${target.name}"?`,
-                    [
-                      { text: 'Cancelar', style: 'cancel' },
-                      {
-                        text: 'Eliminar',
-                        style: 'destructive',
-                        onPress: async () => {
-                          await deleteAccount(target.id);
-                          setEditingAccount(null);
-                        },
-                      },
-                    ]
-                  );
-                }}
-              />
-              <Button
-                label="Guardar"
-                icon={Check}
-                flex
-                onPress={async () => {
-                  await updateAccountBalanceAndMask(
-                    editingAccount.id,
-                    editAccName || editingAccount.name,
-                    parseMoneyInput(editAccBalance, editAccCurrency || cur),
-                    editAccMask,
-                    editAccOwnerName,
-                    editAccCurrency,
-                    editAccIsOtherPerson
-                  );
-                  setEditingAccount(null);
-                }}
-              />
-            </Row>
+            <Button
+              label="Guardar cambios"
+              icon={Check}
+              onPress={handleSaveEditAccount}
+            />
           }
         >
+          {allUserCurrencies.length > 1 ? (
+            <>
+              <FormLabel>Moneda</FormLabel>
+              <ChipRow>
+                {allUserCurrencies.map((code) => (
+                  <Chip
+                    key={code}
+                    label={code}
+                    active={editAccCurrency === code}
+                    onPress={() => setEditAccCurrency(code)}
+                  />
+                ))}
+              </ChipRow>
+            </>
+          ) : null}
+
+          <ListGroup>
+            <ListRow
+              minHeight={56}
+              left={
+                <IconTile
+                  letter={(editAccInstitution || 'B').charAt(0).toUpperCase()}
+                  color={editAccColor}
+                />
+              }
+              title="Banco seleccionado"
+              subtitle={editAccInstitution || 'Personalizado'}
+              right={<ChevronDown size={18} color={c.textMuted} />}
+              onPress={() => {
+                setBankPickerMode('edit');
+                setBankSearch('');
+                setShowBankPickerModal(true);
+              }}
+            />
+          </ListGroup>
+
+          <Segmented
+            options={[
+              { key: 'checking', label: 'Débito / Cash' },
+              { key: 'savings', label: 'Ahorro' },
+              { key: 'credit', label: 'Crédito' },
+            ]}
+            value={editAccType === 'cash' ? 'checking' : editAccType}
+            onChange={(nextType) => {
+              const typed = nextType as AccountType;
+              const wasCredit = editAccType === 'credit';
+              const nowCredit = typed === 'credit';
+              setEditAccType(typed);
+              if (wasCredit !== nowCredit) {
+                Alert.alert(
+                  'Cambio de tipo',
+                  'El saldo se interpretará distinto: en crédito es lo que debes. Revisa el saldo antes de guardar.'
+                );
+              }
+            }}
+          />
+
           <Segmented
             options={[
               { key: 'mine', label: 'Es mía' },
@@ -678,7 +944,15 @@ export default function AccountsScreen() {
             onChange={(val) => {
               const isOther = val === 'other';
               setEditAccIsOtherPerson(isOther);
-              if (!isOther && isOtherPersonAccount({ ...editingAccount, ownerName: editAccOwnerName, isOtherPerson: undefined })) {
+              if (isOther) {
+                setEditAccIncludeInTotal(false);
+              } else if (
+                isOtherPersonAccount({
+                  ...editingAccount,
+                  ownerName: editAccOwnerName,
+                  isOtherPerson: undefined,
+                })
+              ) {
                 setEditAccOwnerName('');
               }
             }}
@@ -690,20 +964,23 @@ export default function AccountsScreen() {
             </FormRow>
             <FormRow label="Saldo">
               <FormInput
+                placeholder="0.00"
                 keyboardType="decimal-pad"
                 value={editAccBalance}
                 onChangeText={setEditAccBalance}
               />
             </FormRow>
-            <FormRow label="Últimos 4">
-              <FormInput
-                placeholder="Ej. 4829"
-                keyboardType="number-pad"
-                maxLength={4}
-                value={editAccMask}
-                onChangeText={setEditAccMask}
-              />
-            </FormRow>
+            {!isEditCash ? (
+              <FormRow label="Últimos 4">
+                <FormInput
+                  placeholder="Ej. 4829"
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  value={editAccMask}
+                  onChangeText={setEditAccMask}
+                />
+              </FormRow>
+            ) : null}
             {editAccIsOtherPerson ? (
               <FormRow label="Dueño">
                 <FormInput
@@ -712,18 +989,69 @@ export default function AccountsScreen() {
                   onChangeText={setEditAccOwnerName}
                 />
               </FormRow>
-            ) : (
-              <SettingRow
-                title="Incluir en saldo disponible"
-                right={
-                  <Toggle
-                    value={editingAccount.includeInTotal}
-                    onChange={() => toggleAccountIncludeInTotal(editingAccount.id)}
-                    label="Incluir en saldo disponible"
+            ) : editAccType !== 'credit' ? (
+              <FormRow label="¿Quién lo guarda?" labelWidth={112}>
+                <FormInput
+                  placeholder="Yo, Papá, Primo…"
+                  value={editAccHolderName}
+                  onChangeText={setEditAccHolderName}
+                />
+              </FormRow>
+            ) : null}
+            {editAccType === 'credit' ? (
+              <>
+                <FormRow label="Límite">
+                  <FormInput
+                    placeholder="Ej. 3000"
+                    keyboardType="decimal-pad"
+                    value={editAccCreditLimit}
+                    onChangeText={setEditAccCreditLimit}
                   />
-                }
-              />
-            )}
+                </FormRow>
+                <FormRow label="Corte">
+                  <FormInput
+                    placeholder="Día 1-31"
+                    keyboardType="number-pad"
+                    value={editAccClosingDay}
+                    onChangeText={setEditAccClosingDay}
+                  />
+                </FormRow>
+                <FormRow label="Pago">
+                  <FormInput
+                    placeholder="Día 1-31"
+                    keyboardType="number-pad"
+                    value={editAccDueDay}
+                    onChangeText={setEditAccDueDay}
+                  />
+                </FormRow>
+              </>
+            ) : !editAccIsOtherPerson ? (
+              <>
+                <SettingRow
+                  title="Incluir en saldo disponible"
+                  right={
+                    <Toggle
+                      value={editAccIncludeInTotal}
+                      onChange={setEditAccIncludeInTotal}
+                      label="Incluir en saldo disponible"
+                    />
+                  }
+                />
+                {editAccType === 'checking' || editAccType === 'cash' ? (
+                  <SettingRow
+                    title="Cuenta principal"
+                    subtitle="Se usa por defecto al registrar movimientos"
+                    right={
+                      <Toggle
+                        value={editAccIsPrimary}
+                        onChange={setEditAccIsPrimary}
+                        label="Cuenta principal"
+                      />
+                    }
+                  />
+                ) : null}
+              </>
+            ) : null}
           </ListGroup>
 
           {editAccIsOtherPerson ? (
@@ -741,77 +1069,6 @@ export default function AccountsScreen() {
               </ChipRow>
             </>
           ) : null}
-
-          {allUserCurrencies.length > 1 ? (
-            <>
-              <FormLabel>Moneda de esta cuenta</FormLabel>
-              <ChipRow>
-                {allUserCurrencies.map((code) => (
-                  <Chip
-                    key={code}
-                    label={code}
-                    active={editAccCurrency === code}
-                    onPress={() => setEditAccCurrency(code)}
-                  />
-                ))}
-              </ChipRow>
-            </>
-          ) : null}
-
-          {editingAccount.type === 'credit' ? (
-            <Button
-              label="Configurar corte y límite de crédito"
-              variant="secondary"
-              onPress={() => {
-                const cObj = editingAccount;
-                setEditingAccount(null);
-                setEditingCard(cObj);
-                setEditLimit(cObj.creditLimit ? String(cObj.creditLimit) : '');
-                setEditClosing(cObj.closingDay ? String(cObj.closingDay) : '');
-                setEditDue(cObj.dueDay ? String(cObj.dueDay) : '');
-              }}
-            />
-          ) : null}
-        </BottomSheet>
-      ) : null}
-
-      {/* Hoja inferior: Configurar tarjeta de crédito */}
-      {editingCard ? (
-        <BottomSheet
-          visible={Boolean(editingCard)}
-          title={`Tarjeta: ${editingCard.name}`}
-          onClose={() => setEditingCard(null)}
-          footer={<Button label="Guardar tarjeta" onPress={handleSaveCreditCardSettings} />}
-        >
-          <Text style={[T.caption, { color: c.textSecondary }]}>
-            Mantener el uso debajo del 10% o 30% antes del día de corte mejora tu historial crediticio.
-          </Text>
-          <ListGroup>
-            <FormRow label="Límite">
-              <FormInput
-                placeholder="Ej. 3000"
-                keyboardType="decimal-pad"
-                value={editLimit}
-                onChangeText={setEditLimit}
-              />
-            </FormRow>
-            <FormRow label="Corte">
-              <FormInput
-                placeholder="Día 1-31"
-                keyboardType="number-pad"
-                value={editClosing}
-                onChangeText={setEditClosing}
-              />
-            </FormRow>
-            <FormRow label="Pago">
-              <FormInput
-                placeholder="Día 1-31"
-                keyboardType="number-pad"
-                value={editDue}
-                onChangeText={setEditDue}
-              />
-            </FormRow>
-          </ListGroup>
         </BottomSheet>
       ) : null}
 
@@ -872,7 +1129,7 @@ export default function AccountsScreen() {
       {/* Hoja inferior: Conectar banco */}
       {showUSBankModal ? (
         <BottomSheet
-          visible={showUSBankModal}
+          visible={showUSBankModal && !showBankPickerModal}
           title="Agregar banco o cuenta"
           onClose={() => setShowUSBankModal(false)}
           footer={<Button label="Agregar cuenta" onPress={handleConnectDirectUSBank} />}
@@ -903,6 +1160,7 @@ export default function AccountsScreen() {
               subtitle={selectedBankTemplate.institution}
               right={<ChevronDown size={18} color={c.textMuted} />}
               onPress={() => {
+                setBankPickerMode('create');
                 setBankSearch('');
                 setShowBankPickerModal(true);
               }}
@@ -944,21 +1202,31 @@ export default function AccountsScreen() {
                 onChangeText={setUsBankBalance}
               />
             </FormRow>
-            <FormRow label="Últimos 4">
-              <FormInput
-                placeholder={selectedBankTemplate.defaultMask}
-                keyboardType="number-pad"
-                maxLength={4}
-                value={usBankMask}
-                onChangeText={setUsBankMask}
-              />
-            </FormRow>
+            {!isCashTemplate ? (
+              <FormRow label="Últimos 4">
+                <FormInput
+                  placeholder={selectedBankTemplate.defaultMask}
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  value={usBankMask}
+                  onChangeText={setUsBankMask}
+                />
+              </FormRow>
+            ) : null}
             {usBankIsOtherPerson ? (
               <FormRow label="Dueño">
                 <FormInput
                   placeholder="Ej. Mamá, Leo..."
                   value={usBankOwnerName}
                   onChangeText={setUsBankOwnerName}
+                />
+              </FormRow>
+            ) : usBankAccountType !== 'credit' ? (
+              <FormRow label="¿Quién lo guarda?" labelWidth={112}>
+                <FormInput
+                  placeholder="Yo, Papá, Primo…"
+                  value={usBankHolderName}
+                  onChangeText={setUsBankHolderName}
                 />
               </FormRow>
             ) : null}
@@ -1066,6 +1334,14 @@ export default function AccountsScreen() {
                   onChangeText={setManualOwnerName}
                 />
               </FormRow>
+            ) : accountType !== 'credit' ? (
+              <FormRow label="¿Quién lo guarda?" labelWidth={112}>
+                <FormInput
+                  placeholder="Yo, Papá, Primo…"
+                  value={manualHolderName}
+                  onChangeText={setManualHolderName}
+                />
+              </FormRow>
             ) : null}
             {accountType === 'credit' ? (
               <>
@@ -1110,65 +1386,12 @@ export default function AccountsScreen() {
         </BottomSheet>
       ) : null}
 
-      {/* Hoja inferior: Importar alertas / CSV */}
-      {showSmartImportModal ? (
-        <BottomSheet
-          visible={showSmartImportModal}
-          title="Importar alertas o CSV"
-          onClose={() => setShowSmartImportModal(false)}
-          footer={
-            <Button
-              label="Importar movimientos"
-              onPress={async () => {
-                const imported = await importBankMovementsText(
-                  smartImportText,
-                  smartImportAccId || accounts[0]?.id
-                );
-                if (imported > 0) {
-                  setSmartImportText('');
-                  setShowSmartImportModal(false);
-                  Alert.alert(
-                    'Movimientos aplicados',
-                    `Se importaron ${imported} movimiento(s) y se actualizaron tus cuentas.`
-                  );
-                } else {
-                  Alert.alert(
-                    'No se detectaron montos',
-                    'Pega un texto con monto (ej. "Walmart $38.20").'
-                  );
-                }
-              }}
-            />
-          }
-        >
-          <AccountSelectorField
-            label="Cuenta por defecto"
-            accounts={accounts}
-            selectedId={smartImportAccId}
-            onSelect={setSmartImportAccId}
-            currency={cur}
-            isOtherPersonAccount={isOtherPersonAccount}
-            isOwnSavingsAccount={isOwnSavingsAccount}
-          />
-          <Button
-            label="Poner ejemplo"
-            variant="secondary"
-            onPress={() =>
-              setSmartImportText(
-                'Wells Fargo: Purchase of $42.50 at Walmart with card ending 3319\nChase: You made a $19.99 transaction with STEAM GAMES on card 4829\nPayPal: You sent $35.00 to Uber Eats'
-              )
-            }
-          />
-          <Card>
-            <FormInput
-              multiline
-              placeholder="Pega tus alertas SMS o líneas CSV aquí..."
-              value={smartImportText}
-              onChangeText={setSmartImportText}
-            />
-          </Card>
-        </BottomSheet>
-      ) : null}
+      {/* Hoja inferior: Importar alertas / CSV / Captura */}
+      <ImportMovementsSheet
+        visible={showSmartImportModal}
+        onClose={() => setShowSmartImportModal(false)}
+        defaultAccountId={smartImportAccId}
+      />
 
       {/* Hoja inferior: Reordenar cuentas */}
       {showReorderModal ? (
@@ -1177,12 +1400,30 @@ export default function AccountsScreen() {
           title="Ordenar mis cuentas"
           onClose={() => setShowReorderModal(false)}
         >
+          {myActiveAccounts.length > 0 && mySavingsAccounts.length > 0 ? (
+            <Segmented
+              options={[
+                { key: 'checking', label: 'Cuentas' },
+                { key: 'savings', label: 'Ahorros' },
+              ]}
+              value={reorderGroup}
+              onChange={setReorderGroup}
+            />
+          ) : null}
           <Text style={[T.caption, { color: c.textSecondary }]}>
-            La cuenta #1 será la principal predeterminada al registrar movimientos.
+            {reorderGroup === 'savings'
+              ? 'Ordena tus cuentas de ahorro dentro del grupo Ahorros.'
+              : 'La cuenta #1 será la principal predeterminada al registrar movimientos.'}
           </Text>
           <DraggableAccountList
-            accounts={myActiveAccounts}
-            onCommit={reorderAccounts}
+            accounts={reorderGroup === 'savings' ? mySavingsAccounts : myActiveAccounts}
+            onCommit={async (orderedIds) => {
+              if (reorderGroup === 'savings') {
+                await reorderAccounts([...myActiveAccounts.map((a) => a.id), ...orderedIds]);
+              } else {
+                await reorderAccounts([...orderedIds, ...mySavingsAccounts.map((a) => a.id)]);
+              }
+            }}
             isDark={isDark}
             onClose={() => setShowReorderModal(false)}
           />
@@ -1193,7 +1434,7 @@ export default function AccountsScreen() {
       {showBankPickerModal ? (
         <BottomSheet
           visible={showBankPickerModal}
-          title={`Bancos disponibles (${cur})`}
+          title={`Bancos disponibles (${pickerCurrency})`}
           onClose={() => setShowBankPickerModal(false)}
         >
           <SearchField
@@ -1209,7 +1450,10 @@ export default function AccountsScreen() {
                 b.shortName.toLowerCase().includes(bankSearch.toLowerCase())
             )
             .map((bank) => {
-              const isSel = selectedBankTemplate.id === bank.id;
+              const isSel =
+                bankPickerMode === 'edit'
+                  ? bank.institution.toLowerCase() === editAccInstitution.toLowerCase()
+                  : selectedBankTemplate.id === bank.id;
               return (
                 <OptionRow
                   key={bank.id}
@@ -1218,7 +1462,15 @@ export default function AccountsScreen() {
                   selected={isSel}
                   right={isSel ? <Check size={18} color={c.primary} /> : undefined}
                   onPress={() => {
-                    handleSelectUSBankTemplate(bank);
+                    if (bankPickerMode === 'edit') {
+                      setEditAccInstitution(bank.institution);
+                      setEditAccColor(bank.color);
+                      if (bank.id === 'efectivo') {
+                        setEditAccMask('');
+                      }
+                    } else {
+                      handleSelectUSBankTemplate(bank);
+                    }
                     setShowBankPickerModal(false);
                   }}
                 />

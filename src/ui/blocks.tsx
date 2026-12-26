@@ -2,8 +2,19 @@
  * Perk Wallet — bloques completos de cada pantalla, tal como están en el diseño.
  * Reciben datos ya calculados y textos ya formateados (formatMoney); no tocan la base de datos.
  */
-import React from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Keyboard,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, G, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Check, ChevronDown, ChevronRight, Clock, Ellipsis, EyeOff, TrendingUp, X, type LucideIcon } from 'lucide-react-native';
@@ -269,6 +280,8 @@ export function CreditCardItem({
   highlighted,
   note,
   onPress,
+  onLongPress,
+  onMenuPress,
 }: {
   name: string;
   last4: string;
@@ -280,20 +293,27 @@ export function CreditCardItem({
   highlighted?: boolean; // la que vence primero va con fondo surfaceAlt
   note?: React.ReactNode; // <PayBeforeCutNote … /> (pago antes del corte)
   onPress?: () => void;
+  onLongPress?: () => void;
+  onMenuPress?: () => void;
 }) {
   const { c } = useUI();
   const u = utilizationTone(ratio);
   const fg = toneColors(c, u.tone).fg;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button">
+    <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button">
       <Card alt={highlighted} radius={R.cardLg} style={{ gap: 12, overflow: 'hidden' }}>
         <CardSkinBackground />
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <View>
-            <Text style={[T.cardTitle, { color: c.text }]}>{name}</Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[T.cardTitle, { color: c.text }]} numberOfLines={1}>{name}</Text>
             <Text style={{ fontFamily: F.num, fontSize: 12, letterSpacing: 1, color: c.textSecondary }}>•••• {last4}</Text>
           </View>
-          <Badge label={`${Math.round(ratio * 100)}% · ${u.label}`} tone={u.tone} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Badge label={`${Math.round(ratio * 100)}% · ${u.label}`} tone={u.tone} />
+            {onMenuPress ? (
+              <IconButton icon={Ellipsis} label="Opciones" variant="alt" size={32} onPress={onMenuPress} />
+            ) : null}
+          </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
           <Text style={[T.amountL, { color: c.text }]}>{used}</Text>
@@ -448,6 +468,8 @@ export function InstallmentCard({
   nextDate,
   nextAmount,
   first,
+  overdue,
+  note,
   onPress,
 }: {
   tile: React.ReactNode;
@@ -459,6 +481,8 @@ export function InstallmentCard({
   nextDate: string;
   nextAmount: string;
   first?: boolean; // el que la estrategia elige pagar primero
+  overdue?: boolean;
+  note?: string;
   onPress?: () => void;
 }) {
   const { c } = useUI();
@@ -475,7 +499,11 @@ export function InstallmentCard({
               {subtitle}
             </Text>
           </View>
-          {first ? <Badge label="1º A PAGAR" tone="primary" /> : null}
+          {overdue ? (
+            <Badge label="Atrasada" tone="danger" />
+          ) : first ? (
+            <Badge label="1º A PAGAR" tone="primary" />
+          ) : null}
         </View>
         <SegmentBar total={total} done={paid} />
         <MetaRow
@@ -490,6 +518,9 @@ export function InstallmentCard({
             </>
           }
         />
+        {note ? (
+          <Text style={[T.caption, { color: c.textSecondary }]}>{note}</Text>
+        ) : null}
       </Card>
     </Pressable>
   );
@@ -500,43 +531,136 @@ export function InstallmentCard({
 export function BottomSheet({
   visible,
   title,
+  subtitle,
   onClose,
   children,
   footer,
 }: {
   visible: boolean;
   title: string;
+  subtitle?: string;
   onClose: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode; // botón grande "Guardar gasto"
 }) {
   const { c } = useUI();
   const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const contentRef = useRef<React.ComponentRef<typeof View>>(null);
+  const scrollYRef = useRef(0);
+  const viewportHRef = useRef(0);
+
+  const scrollFocusedIntoView = () => {
+    const focused = (TextInput.State as any)?.currentlyFocusedInput?.();
+    if (!focused || !contentRef.current || !scrollRef.current) return;
+    if (typeof focused.measureLayout !== 'function') return;
+    focused.measureLayout(
+      contentRef.current,
+      (_x: number, y: number, _w: number, h: number) => {
+        const visibleH = viewportHRef.current;
+        if (visibleH <= 0) {
+          scrollRef.current?.scrollTo({ y: Math.max(0, y - 24), animated: true });
+          return;
+        }
+        const top = scrollYRef.current;
+        const bottom = top + visibleH;
+        if (y + h + 16 > bottom) {
+          scrollRef.current?.scrollTo({ y: Math.max(0, y + h - visibleH + 24), animated: true });
+        } else if (y < top) {
+          scrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
+        }
+      },
+      () => {}
+    );
+  };
+
+  useEffect(() => {
+    if (!visible) {
+      setKeyboardHeight(0);
+      return;
+    }
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates?.height || 0);
+      setTimeout(scrollFocusedIntoView, 60);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [visible]);
+
+  const maxSheetHeight =
+    keyboardHeight > 0
+      ? Math.max(220, screenHeight - keyboardHeight - Math.max(insets.top, 24))
+      : Math.round(screenHeight * 0.88);
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={{ flex: 1, backgroundColor: c.sheetBackdrop }} onPress={onClose} accessibilityLabel="Cerrar" />
-      <View
-        style={{
-          maxHeight: '88%',
-          backgroundColor: c.surface,
-          borderTopLeftRadius: R.hero,
-          borderTopRightRadius: R.hero,
-          borderTopWidth: 1,
-          borderColor: c.border,
-          paddingTop: 10,
-          paddingHorizontal: S.screenX,
-          paddingBottom: Math.max(insets.bottom, 16) + 12,
-        }}
-      >
-        <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: R.pill, backgroundColor: c.handle, marginBottom: 18 }} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
-          <Text style={[T.sheetTitle, { color: c.text }]}>{title}</Text>
-          <IconButton icon={X} label="Cerrar" variant="alt" size={40} onPress={onClose} />
+      <View style={{ flex: 1, justifyContent: 'flex-end', paddingBottom: keyboardHeight }}>
+        <Pressable
+          style={[StyleSheet.absoluteFill, { backgroundColor: c.sheetBackdrop }]}
+          onPress={onClose}
+          accessibilityLabel="Cerrar"
+        />
+        <View
+          style={{
+            maxHeight: maxSheetHeight,
+            backgroundColor: c.surface,
+            borderTopLeftRadius: R.hero,
+            borderTopRightRadius: R.hero,
+            borderTopWidth: 1,
+            borderColor: c.border,
+            paddingTop: 10,
+            paddingHorizontal: S.screenX,
+            paddingBottom: keyboardHeight > 0 ? 12 : Math.max(insets.bottom, 16) + 12,
+          }}
+        >
+          <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: R.pill, backgroundColor: c.handle, marginBottom: 18 }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 18 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[T.sheetTitle, { color: c.text }]}>{title}</Text>
+              {subtitle ? (
+                <Text style={[T.caption, { color: c.textSecondary, marginTop: 2 }]} numberOfLines={2}>
+                  {subtitle}
+                </Text>
+              ) : null}
+            </View>
+            <IconButton icon={X} label="Cerrar" variant="alt" size={40} onPress={onClose} />
+          </View>
+          <ScrollView
+            ref={scrollRef}
+            style={{ flexShrink: 1 }}
+            onLayout={(e) => {
+              viewportHRef.current = e.nativeEvent.layout.height;
+            }}
+            onScroll={(e) => {
+              scrollYRef.current = e.nativeEvent.contentOffset.y;
+            }}
+            scrollEventThrottle={16}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: 18 }}
+          >
+            <View
+              ref={contentRef}
+              collapsable={false}
+              onFocusCapture={() => {
+                setTimeout(scrollFocusedIntoView, 80);
+              }}
+              style={{ gap: 18 }}
+            >
+              {children}
+            </View>
+          </ScrollView>
+          {footer}
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 18, paddingBottom: 18 }}>
-          {children}
-        </ScrollView>
-        {footer}
       </View>
     </Modal>
   );

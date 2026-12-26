@@ -151,7 +151,7 @@ const DraggableRow: React.FC<DraggableRowProps> = ({
       {/* Datos de la Cuenta */}
       <View style={{ flex: 1, minWidth: 0, marginRight: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <Text style={[styles.accName, { color: c.text }]} numberOfLines={1} ellipsizeMode="tail">
+          <Text style={[styles.accName, { color: c.text }]} numberOfLines={2} ellipsizeMode="tail">
             {account.name}
           </Text>
           {isFirst && (

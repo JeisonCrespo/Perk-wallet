@@ -382,6 +382,7 @@ export function IconButton({
         {
           width: size,
           height: size,
+          flexShrink: 0,
           borderRadius: size >= 44 ? R.button : R.icon,
           backgroundColor: primary ? c.primary : variant === 'alt' ? c.surfaceAlt : c.surface,
           borderWidth: primary || variant === 'alt' ? 0 : 1,
@@ -720,23 +721,27 @@ export function ListRow({
   left,
   title,
   titleAccessory,
+  titleLines = 1,
   subtitle,
   subtitleColor,
   subtitleAccessory,
   right,
   chevron,
   onPress,
+  onLongPress,
   minHeight = 64,
 }: {
   left?: React.ReactNode;
   title: string;
   titleAccessory?: React.ReactNode;
+  titleLines?: number;
   subtitle?: string;
   subtitleColor?: string;
   subtitleAccessory?: React.ReactNode; // ej. <Badge label="PRINCIPAL" />
   right?: React.ReactNode;
   chevron?: boolean;
   onPress?: () => void;
+  onLongPress?: () => void;
   minHeight?: number;
 }) {
   const { c } = useUI();
@@ -745,7 +750,7 @@ export function ListRow({
       {left}
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={[styles.row, { gap: 6 }]}>
-          <Text style={[T.rowTitle, { color: c.text, flexShrink: 1 }]} numberOfLines={1}>
+          <Text style={[T.rowTitle, { color: c.text, flexShrink: 1 }]} numberOfLines={titleLines}>
             {title}
           </Text>
           {titleAccessory}
@@ -765,8 +770,8 @@ export function ListRow({
       {chevron ? <ChevronRight size={18} color={c.textMuted} strokeWidth={STROKE} /> : null}
     </View>
   );
-  return onPress ? (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+  return onPress || onLongPress ? (
+    <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
       {inner}
     </Pressable>
   ) : (
@@ -876,11 +881,11 @@ export function SearchField(props: TextInputProps) {
 }
 
 /** Fila de formulario dentro de un ListGroup: rótulo de 64 px + contenido. */
-export function FormRow({ label, children }: { label: string; children: React.ReactNode }) {
+export function FormRow({ label, labelWidth = 64, children }: { label: string; labelWidth?: number; children: React.ReactNode }) {
   const { c } = useUI();
   return (
     <View style={[styles.row, { gap: 12, minHeight: 56 }]}>
-      <Text style={[T.label, { fontFamily: F.regular, color: c.textSecondary, width: 64 }]}>{label}</Text>
+      <Text style={[T.label, { fontFamily: F.regular, color: c.textSecondary, width: labelWidth }]}>{label}</Text>
       <View style={{ flex: 1 }}>{children}</View>
     </View>
   );

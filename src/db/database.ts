@@ -8,14 +8,22 @@ import {
 } from '../types/finance';
 import { localDateKey } from '../utils/dates';
 
-let dbInstance: SQLite.SQLiteDatabase | null = null;
+// Una sola apertura compartida: si varias partes de la app piden la base al mismo tiempo
+// (finanzas, juego, apariencia), todas esperan la misma promesa y las migraciones corren una vez.
+let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
-export async function getDb(): Promise<SQLite.SQLiteDatabase> {
-  if (!dbInstance) {
-    dbInstance = await SQLite.openDatabaseAsync('finanzas_usa.db');
-    await initDatabase(dbInstance);
+export function getDb(): Promise<SQLite.SQLiteDatabase> {
+  if (!dbPromise) {
+    dbPromise = (async () => {
+      const db = await SQLite.openDatabaseAsync('finanzas_usa.db');
+      await initDatabase(db);
+      return db;
+    })().catch((e) => {
+      dbPromise = null; // permite reintentar si falló
+      throw e;
+    });
   }
-  return dbInstance;
+  return dbPromise;
 }
 
 export const DEFAULT_CATEGORIES: Category[] = [
@@ -63,6 +71,7 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       last_synced_at TEXT,
       owner_name TEXT,
       is_other_person INTEGER DEFAULT NULL,
+      holder_name TEXT,
       credit_limit REAL DEFAULT 0,
       closing_day INTEGER DEFAULT 0,
       due_day INTEGER DEFAULT 0,
@@ -121,6 +130,15 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       account_id TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS loan_payments (
+      id TEXT PRIMARY KEY NOT NULL,
+      loan_id TEXT NOT NULL,
+      amount REAL NOT NULL,
+      date TEXT NOT NULL,
+      account_id TEXT,
+      note TEXT
+    );
+
     CREATE TABLE IF NOT EXISTS installment_debts (
       id TEXT PRIMARY KEY NOT NULL,
       title TEXT NOT NULL,
@@ -158,6 +176,7 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       is_applied INTEGER NOT NULL DEFAULT 1,
       remit_country TEXT,
       remit_rate REAL,
+      loan_id TEXT,
       FOREIGN KEY (account_id) REFERENCES accounts (id),
       FOREIGN KEY (category_id) REFERENCES categories (id)
     );
@@ -253,6 +272,48 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
   if (currentVersion < 5) {
     try { await db.execAsync(`ALTER TABLE accounts ADD COLUMN is_other_person INTEGER DEFAULT NULL;`); } catch {}
     await db.execAsync('PRAGMA user_version = 5;');
+  }
+
+  if (currentVersion < 6) {
+    const cols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(accounts);');
+    if (!cols.some((col) => col.name === 'holder_name')) {
+      try {
+        await db.execAsync(`ALTER TABLE accounts ADD COLUMN holder_name TEXT;`);
+      } catch (e) {
+        if (!String(e).includes('duplicate column')) throw e;
+      }
+    }
+    await db.execAsync('PRAGMA user_version = 6;');
+  }
+
+  if (currentVersion < 7) {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS loan_payments (
+        id TEXT PRIMARY KEY NOT NULL,
+        loan_id TEXT NOT NULL,
+        amount REAL NOT NULL,
+        date TEXT NOT NULL,
+        account_id TEXT,
+        note TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_loan_payments_loan_id ON loan_payments(loan_id);
+    `);
+    await db.execAsync('PRAGMA user_version = 7;');
+  }
+
+  if (currentVersion < 8) {
+    const txCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(transactions);');
+    if (!txCols.some((col) => col.name === 'loan_id')) {
+      try {
+        await db.execAsync(`ALTER TABLE transactions ADD COLUMN loan_id TEXT;`);
+      } catch (e) {
+        if (!String(e).includes('duplicate column')) throw e;
+      }
+    }
+    try {
+      await db.execAsync(`CREATE INDEX IF NOT EXISTS idx_transactions_loan_id ON transactions(loan_id);`);
+    } catch {}
+    await db.execAsync('PRAGMA user_version = 8;');
   }
 
   const initializedFlag = await db.getFirstAsync<{ value: string }>(

@@ -2,11 +2,13 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { AppState, AppStateStatus } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import {
+  AccountType,
   BankAccount,
   Category,
   CategoryBreakdown,
   GoalContribution,
   InstallmentDebt,
+  LoanPayment,
   LoanRecord,
   MonthlyBudgetItem,
   RecurringItem,
@@ -25,6 +27,8 @@ import { syncRecurringNotifications, syncAllNotifications, scheduleDailyExpenseR
 import { matchAccountForAlert, parseBankAlertsOrCsv } from '../services/bankAutoImportService';
 import { hapticSuccess } from '../utils/haptics';
 import { localDateKey, localMonthKey } from '../utils/dates';
+import { computeSharedPersonShares, roundMoney2, splitAmountEqually, splitSharedNames } from '../utils/sharedLoans';
+import { InstallmentPaymentLogEntry, InstallmentViewPrefs } from '../utils/installmentDates';
 import { awardXp, clearXpEvents, getCachedXpEvents, importXpEvents } from '../game/engine';
 import type { XpEvent } from '../game/rules';
 import { isGoogleAvailable } from '../services/googleAuth';
@@ -42,6 +46,7 @@ export interface AppBackupPayload {
   savingsGoals?: SavingsGoal[];
   goalContributions?: GoalContribution[];
   loans?: LoanRecord[];
+  loanPayments?: LoanPayment[];
   installmentDebts?: InstallmentDebt[];
   xpEvents?: XpEvent[];
 }
@@ -55,6 +60,24 @@ export interface TransferParams {
   date: string;
 }
 
+export interface AccountUpdateChanges {
+  name: string;
+  institution?: string;
+  type?: AccountType;
+  mask?: string;
+  balance: number;
+  currency?: string;
+  includeInTotal?: boolean;
+  isOtherPerson?: boolean;
+  ownerName?: string;
+  holderName?: string;
+  color?: string;
+  creditLimit?: number;
+  closingDay?: number;
+  dueDay?: number;
+  isPrimary?: boolean;
+}
+
 interface FinanceContextType {
   loading: boolean;
   accounts: BankAccount[];
@@ -65,7 +88,11 @@ interface FinanceContextType {
   savingsGoals: SavingsGoal[];
   goalContributions: GoalContribution[];
   loans: LoanRecord[];
+  loanPayments: LoanPayment[];
   installmentDebts: InstallmentDebt[];
+  installmentPaymentLog: InstallmentPaymentLogEntry[];
+  installmentsView: InstallmentViewPrefs;
+  updateInstallmentsView: (prefs: InstallmentViewPrefs) => Promise<void>;
   lastDriveBackupAt: string | null;
   recordDriveBackupTimestamp: () => Promise<void>;
   accountMap: Map<string, BankAccount>;
@@ -85,6 +112,7 @@ interface FinanceContextType {
   toggleAccountIncludeInTotal: (accountId: string) => Promise<void>;
   addManualAccount: (account: Omit<BankAccount, 'id' | 'isPlaidConnected'>) => Promise<void>;
   connectCustomUSBank: (account: Omit<BankAccount, 'id' | 'isPlaidConnected'>) => Promise<void>;
+  updateAccount: (accountId: string, changes: AccountUpdateChanges) => Promise<void>;
   updateAccountBalanceAndMask: (
     accountId: string,
     newName: string,
@@ -92,7 +120,8 @@ interface FinanceContextType {
     newMask?: string,
     newOwnerName?: string,
     newCurrency?: string,
-    newIsOtherPerson?: boolean
+    newIsOtherPerson?: boolean,
+    newHolderName?: string
   ) => Promise<void>;
   updateCreditCardDetails: (
     accountId: string,
@@ -139,8 +168,20 @@ interface FinanceContextType {
       isSettled?: boolean;
     }
   ) => Promise<void>;
-  registerLoanPayment: (loanId: string, paymentAmount: number, fromAccountId?: string, fee?: number) => Promise<void>;
-  deleteLoanRecord: (loanId: string) => Promise<(() => Promise<void>) | undefined>;
+  registerLoanPayment: (
+    loanId: string,
+    paymentAmount: number,
+    fromAccountId?: string,
+    fee?: number,
+    date?: string,
+    note?: string
+  ) => Promise<void>;
+  splitLoanByPerson: (loanId: string) => Promise<void>;
+  deleteLoanRecord: (
+    loanId: string,
+    deleteLinkedTransactions?: boolean
+  ) => Promise<(() => Promise<void>) | undefined>;
+  clearSettledLoans: (loanIds?: string[]) => Promise<void>;
   // Rastreador de Cuotas / Deudas (Affirm, Klarna, Afterpay, Tarjetas) + Bola de Nieve / Avalancha
   addInstallmentDebt: (debt: Omit<InstallmentDebt, 'id'>) => Promise<void>;
   updateInstallmentDebt: (
@@ -166,7 +207,8 @@ interface FinanceContextType {
   registerInstallmentPayment: (
     debtId: string,
     paymentAmount: number,
-    fromAccountId?: string
+    fromAccountId?: string,
+    date?: string
   ) => Promise<void>;
   deleteInstallmentDebt: (debtId: string) => Promise<(() => Promise<void>) | undefined>;
   // Transacciones y Transferencias (Incluye Gastos Hormiga)
@@ -284,7 +326,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>([]);
   const [goalContributions, setGoalContributions] = useState<GoalContribution[]>([]);
   const [loans, setLoans] = useState<LoanRecord[]>([]);
+  const [loanPayments, setLoanPayments] = useState<LoanPayment[]>([]);
   const [installmentDebts, setInstallmentDebts] = useState<InstallmentDebt[]>([]);
+  const [installmentPaymentLog, setInstallmentPaymentLog] = useState<InstallmentPaymentLogEntry[]>([]);
+  const [installmentsView, setInstallmentsView] = useState<InstallmentViewPrefs>({
+    platformFilter: 'ALL',
+    sortBy: 'date',
+  });
   const [lastDriveBackupAt, setLastDriveBackupAtState] = useState<string | null>(null);
   const [isDriveConnected, setIsDriveConnected] = useState(false);
   const [driveEmail, setDriveEmail] = useState('');
@@ -383,6 +431,36 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const welcomeRaw = settingsMap.get('welcome_seen');
       setWelcomeSeenState(welcomeRaw === '1' || welcomeRaw === 'true');
 
+      const installmentsViewRaw = settingsMap.get('installments_view');
+      if (installmentsViewRaw) {
+        try {
+          const parsedView = JSON.parse(installmentsViewRaw);
+          if (parsedView && typeof parsedView === 'object') {
+            setInstallmentsView({
+              platformFilter: typeof parsedView.platformFilter === 'string' ? parsedView.platformFilter : 'ALL',
+              sortBy:
+                parsedView.sortBy === 'platform' ||
+                parsedView.sortBy === 'installment' ||
+                parsedView.sortBy === 'remaining'
+                  ? parsedView.sortBy
+                  : 'date',
+            });
+          }
+        } catch {}
+      }
+
+      const instPayLogRaw = settingsMap.get('installment_payment_log');
+      if (instPayLogRaw) {
+        try {
+          const parsedLog = JSON.parse(instPayLogRaw);
+          if (Array.isArray(parsedLog)) {
+            setInstallmentPaymentLog(parsedLog);
+          }
+        } catch {}
+      } else {
+        setInstallmentPaymentLog([]);
+      }
+
       // Aplicar transacciones programadas cuya fecha ya llegó (date <= hoy)
       const todayStr = localDateKey();
       const duePendingTx = await db.getAllAsync<any>(
@@ -461,6 +539,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           r.is_other_person !== null && r.is_other_person !== undefined
             ? Boolean(r.is_other_person)
             : undefined,
+        holderName: r.holder_name ?? undefined,
         creditLimit: Number(r.credit_limit || 0),
         closingDay: Number(r.closing_day || 0),
         dueDay: Number(r.due_day || 0),
@@ -534,6 +613,18 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }));
       setLoans(mappedLoans);
 
+      const rawLoanPayments = await db.getAllAsync<any>('SELECT * FROM loan_payments ORDER BY date DESC, rowid DESC');
+      setLoanPayments(
+        rawLoanPayments.map((lp) => ({
+          id: lp.id,
+          loanId: lp.loan_id,
+          amount: Number(lp.amount || 0),
+          date: lp.date,
+          accountId: lp.account_id ?? undefined,
+          note: lp.note ?? undefined,
+        }))
+      );
+
       const rawDebts = await db.getAllAsync<any>('SELECT * FROM installment_debts ORDER BY rowid DESC');
       const mappedDebts: InstallmentDebt[] = rawDebts.map((d) => ({
         id: d.id,
@@ -580,6 +671,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
             t.remit_rate !== null && t.remit_rate !== undefined
               ? Number(t.remit_rate)
               : undefined,
+          loanId: t.loan_id ?? undefined,
         }))
       );
 
@@ -759,11 +851,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const id = `acc-${Date.now()}`;
     const nextOrder = accounts.length;
     const isOtherFlag = account.isOtherPerson ?? false;
+    const cleanHolder = isOtherFlag ? null : account.holderName?.trim() || null;
     await db.runAsync(
       `INSERT INTO accounts (
         id, name, institution, mask, type, balance, currency, include_in_total, is_plaid_connected, color,
-        owner_name, is_other_person, credit_limit, closing_day, due_day, sort_order
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
+        owner_name, is_other_person, holder_name, credit_limit, closing_day, due_day, sort_order
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         account.name,
@@ -776,6 +869,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         account.color,
         account.ownerName?.trim() || null,
         isOtherFlag ? 1 : 0,
+        cleanHolder,
         account.creditLimit ?? 0,
         account.closingDay ?? 0,
         account.dueDay ?? 0,
@@ -795,6 +889,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       color: account.color,
       ownerName: account.ownerName?.trim() || undefined,
       isOtherPerson: isOtherFlag,
+      holderName: cleanHolder || undefined,
       creditLimit: account.creditLimit ?? 0,
       closingDay: account.closingDay ?? 0,
       dueDay: account.dueDay ?? 0,
@@ -809,11 +904,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const nowIso = new Date().toISOString();
     const nextOrder = accounts.length;
     const isOtherFlag = account.isOtherPerson ?? false;
+    const cleanHolder = isOtherFlag ? null : account.holderName?.trim() || null;
     await db.runAsync(
       `INSERT INTO accounts (
         id, name, institution, mask, type, balance, currency, include_in_total, is_plaid_connected, plaid_account_id, color, last_synced_at,
-        owner_name, is_other_person, credit_limit, closing_day, due_day, sort_order
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        owner_name, is_other_person, holder_name, credit_limit, closing_day, due_day, sort_order
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         account.name,
@@ -828,6 +924,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         nowIso,
         account.ownerName?.trim() || null,
         isOtherFlag ? 1 : 0,
+        cleanHolder,
         account.creditLimit ?? 0,
         account.closingDay ?? 0,
         account.dueDay ?? 0,
@@ -849,12 +946,178 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       lastSyncedAt: nowIso,
       ownerName: account.ownerName?.trim() || undefined,
       isOtherPerson: isOtherFlag,
+      holderName: cleanHolder || undefined,
       creditLimit: account.creditLimit ?? 0,
       closingDay: account.closingDay ?? 0,
       dueDay: account.dueDay ?? 0,
       sortOrder: nextOrder,
     };
     setAccounts((prev) => [...prev, newBankAcc]);
+  };
+
+  const updateAccount = async (accountId: string, changes: AccountUpdateChanges) => {
+    const db = await getDb();
+    const row = await db.getFirstAsync<any>(`SELECT * FROM accounts WHERE id = ?`, [accountId]);
+    if (!row) return;
+
+    const targetAcc = accounts.find((a) => a.id === accountId);
+    const oldBalance = Number(row.balance || 0);
+    const oldType: AccountType = row.type || 'checking';
+    const nextName = changes.name.trim() || row.name;
+    const nextInstitution =
+      changes.institution !== undefined ? changes.institution.trim() || row.institution : row.institution;
+    const nextType: AccountType = changes.type ?? oldType;
+    const nextIsCash =
+      nextType === 'cash' ||
+      /efectivo/i.test(nextInstitution) ||
+      (changes.mask || '').toUpperCase() === 'CASH';
+    const nextMask = nextIsCash
+      ? null
+      : changes.mask !== undefined
+      ? changes.mask.trim() || null
+      : row.mask ?? null;
+    const nextColor = changes.color ?? row.color;
+    const nextCurrency = changes.currency || row.currency || 'USD';
+
+    const cleanOwner =
+      changes.ownerName !== undefined ? changes.ownerName.trim() : row.owner_name || '';
+    const finalIsOtherPerson =
+      changes.isOtherPerson !== undefined
+        ? changes.isOtherPerson
+        : targetAcc
+        ? isOtherPersonAccount(targetAcc)
+        : row.is_other_person === 1;
+
+    const nextIncludeInTotal = finalIsOtherPerson
+      ? false
+      : nextType === 'credit'
+      ? false
+      : changes.includeInTotal !== undefined
+      ? changes.includeInTotal
+      : Boolean(row.include_in_total);
+
+    const finalHolder =
+      finalIsOtherPerson || nextType === 'credit'
+        ? null
+        : changes.holderName !== undefined
+        ? changes.holderName.trim() || null
+        : row.holder_name ?? null;
+
+    const nextCreditLimit =
+      nextType === 'credit'
+        ? changes.creditLimit !== undefined
+          ? changes.creditLimit
+          : Number(row.credit_limit || 0)
+        : 0;
+    const nextClosingDay =
+      nextType === 'credit'
+        ? changes.closingDay !== undefined
+          ? changes.closingDay
+          : Number(row.closing_day || 0)
+        : 0;
+    const nextDueDay =
+      nextType === 'credit'
+        ? changes.dueDay !== undefined
+          ? changes.dueDay
+          : Number(row.due_day || 0)
+        : 0;
+
+    await db.runAsync(
+      `UPDATE accounts
+       SET name = ?, institution = ?, type = ?, mask = ?, balance = ?, currency = ?,
+           include_in_total = ?, color = ?, owner_name = ?, is_other_person = ?,
+           holder_name = ?, credit_limit = ?, closing_day = ?, due_day = ?
+       WHERE id = ?`,
+      [
+        nextName,
+        nextInstitution,
+        nextType,
+        nextMask,
+        changes.balance,
+        nextCurrency,
+        nextIncludeInTotal ? 1 : 0,
+        nextColor,
+        cleanOwner || null,
+        finalIsOtherPerson ? 1 : 0,
+        finalHolder,
+        nextCreditLimit,
+        nextClosingDay,
+        nextDueDay,
+        accountId,
+      ]
+    );
+
+    // Reordenar si se marcó como cuenta Principal (#1)
+    let updatedSortOrder = Number(row.sort_order ?? 0);
+    if (changes.isPrimary === true) {
+      const otherIds = accounts.filter((a) => a.id !== accountId).map((a) => a.id);
+      const newOrder = [accountId, ...otherIds];
+      for (let i = 0; i < newOrder.length; i++) {
+        await db.runAsync('UPDATE accounts SET sort_order = ? WHERE id = ?', [i, newOrder[i]]);
+      }
+      updatedSortOrder = 0;
+    }
+
+    // Si cambió el saldo manualmente (sin cambiar entre crédito/débito), registrar Ajuste de saldo
+    if (!finalIsOtherPerson && oldType === nextType && Math.abs(changes.balance - oldBalance) > 0.009) {
+      const isCredit = nextType === 'credit';
+      const expenseDiff = isCredit ? changes.balance - oldBalance : oldBalance - changes.balance;
+      const txId = `tx-adj-${Date.now()}`;
+      const todayStr = localDateKey();
+      if (expenseDiff > 0.009) {
+        await db.runAsync(
+          `INSERT INTO transactions (
+            id, account_id, category_id, type, amount, fee, description, date, is_from_plaid, is_ant_expense, is_applied
+          ) VALUES (?, ?, 'cat-adjusted', 'expense', ?, 0, ?, ?, 0, 0, 1)`,
+          [txId, accountId, Number(expenseDiff.toFixed(2)), `Ajuste de saldo: ${nextName}`, todayStr]
+        );
+      } else if (expenseDiff < -0.009) {
+        await db.runAsync(
+          `INSERT INTO transactions (
+            id, account_id, category_id, type, amount, fee, description, date, is_from_plaid, is_ant_expense, is_applied
+          ) VALUES (?, ?, 'cat-income-other', 'income', ?, 0, ?, ?, 0, 0, 1)`,
+          [
+            txId,
+            accountId,
+            Number(Math.abs(expenseDiff).toFixed(2)),
+            `Ajuste de saldo: ${nextName}`,
+            todayStr,
+          ]
+        );
+      }
+    }
+
+    setAccounts((prev) => {
+      const mapped = prev.map((a) =>
+        a.id === accountId
+          ? {
+              ...a,
+              name: nextName,
+              institution: nextInstitution,
+              type: nextType,
+              mask: nextMask ?? undefined,
+              balance: changes.balance,
+              currency: nextCurrency,
+              includeInTotal: nextIncludeInTotal,
+              color: nextColor,
+              ownerName: cleanOwner || undefined,
+              isOtherPerson: finalIsOtherPerson,
+              holderName: finalHolder ?? undefined,
+              creditLimit: nextCreditLimit,
+              closingDay: nextClosingDay,
+              dueDay: nextDueDay,
+              sortOrder: changes.isPrimary ? 0 : updatedSortOrder,
+            }
+          : changes.isPrimary
+          ? { ...a, sortOrder: (a.sortOrder ?? 0) + 1 }
+          : a
+      );
+      return changes.isPrimary
+        ? [...mapped].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+        : mapped;
+    });
+
+    await refreshAll();
   };
 
   const updateAccountBalanceAndMask = async (
@@ -864,7 +1127,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     newMask?: string,
     newOwnerName?: string,
     newCurrency?: string,
-    newIsOtherPerson?: boolean
+    newIsOtherPerson?: boolean,
+    newHolderName?: string
   ) => {
     const db = await getDb();
     const cleanOwner = newOwnerName?.trim() || '';
@@ -892,9 +1156,15 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
 
     const finalCurrency = newCurrency || targetAcc?.currency || 'USD';
+    const finalHolder =
+      finalIsOtherPerson === true
+        ? null
+        : newHolderName !== undefined
+        ? newHolderName.trim() || null
+        : targetAcc?.holderName ?? null;
 
     await db.runAsync(
-      `UPDATE accounts SET name = ?, balance = ?, mask = ?, owner_name = ?, include_in_total = ?, currency = ?, is_other_person = ? WHERE id = ?`,
+      `UPDATE accounts SET name = ?, balance = ?, mask = ?, owner_name = ?, include_in_total = ?, currency = ?, is_other_person = ?, holder_name = ? WHERE id = ?`,
       [
         newName.trim(),
         newBalance,
@@ -903,6 +1173,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         nextIncludeInTotal ? 1 : 0,
         finalCurrency,
         finalIsOtherPerson !== undefined ? (finalIsOtherPerson ? 1 : 0) : null,
+        finalHolder,
         accountId,
       ]
     );
@@ -1264,8 +1535,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     for (const r of rows) {
       await db.runAsync(
         `INSERT OR REPLACE INTO transactions (
-          id, account_id, to_account_id, category_id, type, amount, fee, description, merchant_name, date, is_from_plaid, plaid_transaction_id, recurring_id, is_ant_expense, is_applied, remit_country, remit_rate
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          id, account_id, to_account_id, category_id, type, amount, fee, description, merchant_name, date, is_from_plaid, plaid_transaction_id, recurring_id, is_ant_expense, is_applied, remit_country, remit_rate, loan_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           r.id,
           r.account_id,
@@ -1284,6 +1555,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           r.is_applied ?? 1,
           r.remit_country ?? null,
           r.remit_rate ?? null,
+          r.loan_id ?? null,
         ]
       );
     }
@@ -1358,6 +1630,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           fee: feeVal,
           description: `Préstamo entregado a: ${loan.personName.trim()}${loan.category ? ` (${loan.category})` : ''}`,
           date: loan.date,
+          loanId: id,
         });
       } else {
         // Me prestaron dinero -> Entrada a mi cuenta
@@ -1369,6 +1642,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           fee: feeVal,
           description: `Préstamo recibido de: ${loan.personName.trim()}${loan.category ? ` (${loan.category})` : ''}`,
           date: loan.date,
+          loanId: id,
         });
       }
     }
@@ -1427,35 +1701,80 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     loanId: string,
     paymentAmount: number,
     fromAccountId?: string,
-    fee: number = 0
+    fee: number = 0,
+    date?: string,
+    note?: string
   ) => {
-    const target = loans.find((l) => l.id === loanId);
-    if (!target || paymentAmount <= 0) return;
+    const db = await getDb();
+    const row = await db.getFirstAsync<{
+      id: string;
+      person_name: string;
+      direction: LoanRecord['direction'];
+      total_amount: number;
+      paid_amount: number;
+      category: string | null;
+    }>(
+      `SELECT id, person_name, direction, total_amount, paid_amount, category FROM loans WHERE id = ?`,
+      [loanId]
+    );
+    const cleanInput = roundMoney2(paymentAmount);
+    if (!row || cleanInput <= 0) return;
+
+    const totalAmount = Number(row.total_amount || 0);
+    const currentPaid = Number(row.paid_amount || 0);
+    const rawNewPaid = Math.min(totalAmount, roundMoney2(currentPaid + cleanInput));
+    const settled = rawNewPaid >= totalAmount - 0.005 ? 1 : 0;
+    const finalPaid = settled ? totalAmount : rawNewPaid;
+    const actualPayment = roundMoney2(Math.max(0, finalPaid - currentPaid));
+    if (actualPayment <= 0) return;
 
     const cleanFee = fee > 0 ? fee : 0;
-    const newPaid = Math.min(target.totalAmount, target.paidAmount + paymentAmount);
-    const settled = newPaid >= target.totalAmount ? 1 : 0;
+    const payDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : localDateKey();
 
-    const db = await getDb();
     await db.runAsync(
       `UPDATE loans SET paid_amount = ?, is_settled = ? WHERE id = ?`,
-      [newPaid, settled, loanId]
+      [finalPaid, settled, loanId]
     );
+    setLoans((prev) =>
+      prev.map((l) => (l.id === loanId ? { ...l, paidAmount: finalPaid, isSettled: settled === 1 } : l))
+    );
+
+    const paymentId = `lp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    await db.runAsync(
+      `INSERT INTO loan_payments (id, loan_id, amount, date, account_id, note) VALUES (?, ?, ?, ?, ?, ?)`,
+      [paymentId, loanId, actualPayment, payDate, fromAccountId ?? null, note?.trim() || null]
+    );
+
+    if (settled === 1 && row.direction === 'lent' && row.category) {
+      const remainingRow = await db.getFirstAsync<{ cnt: number }>(
+        `SELECT COUNT(*) as cnt FROM loans
+         WHERE is_settled = 0 AND direction = 'lent'
+           AND LOWER(TRIM(COALESCE(category, ''))) = LOWER(TRIM(?))`,
+        [row.category]
+      );
+      if ((remainingRow?.cnt ?? 0) === 0) {
+        await db.runAsync(
+          `UPDATE recurring_items SET reimbursed_this_cycle = 1
+           WHERE LOWER(TRIM(title)) = LOWER(TRIM(?)) AND is_shared = 1`,
+          [row.category]
+        );
+      }
+    }
 
     // Si indicó cuenta, registrar el movimiento correspondiente (sumando o descontando con su comisión)
     if (fromAccountId) {
-      const today = localDateKey();
-      const catSuffix = target.category ? ` (${target.category})` : '';
-      if (target.direction === 'lent') {
+      const catSuffix = row.category ? ` (${row.category})` : '';
+      if (row.direction === 'lent') {
         // Me devolvieron dinero -> Ingreso a mi cuenta
         await addTransaction({
           accountId: fromAccountId,
           categoryId: 'cat-income-other',
           type: 'income',
-          amount: paymentAmount,
+          amount: actualPayment,
           fee: cleanFee,
-          description: `Cobro de préstamo${catSuffix}: ${target.personName}`,
-          date: today,
+          description: `Cobro de préstamo${catSuffix}: ${row.person_name}`,
+          date: payDate,
+          loanId,
         });
       } else {
         // Pagué lo que debía -> Gasto de mi cuenta
@@ -1463,33 +1782,109 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           accountId: fromAccountId,
           categoryId: 'cat-services',
           type: 'expense',
-          amount: paymentAmount,
+          amount: actualPayment,
           fee: cleanFee,
-          description: `Pago de préstamo${catSuffix} a: ${target.personName}`,
-          date: today,
+          description: `Pago de préstamo${catSuffix} a: ${row.person_name}`,
+          date: payDate,
+          loanId,
         });
       }
-      return;
     }
 
     await refreshAll();
   };
 
-  const deleteLoanRecord = async (loanId: string) => {
+  const splitLoanByPerson = async (loanId: string) => {
+    const db = await getDb();
+    const row = await db.getFirstAsync<any>(`SELECT * FROM loans WHERE id = ?`, [loanId]);
+    if (!row) return;
+
+    const names = splitSharedNames(row.person_name);
+    if (names.length <= 1) return;
+
+    const remaining = roundMoney2(Math.max(0, Number(row.total_amount || 0) - Number(row.paid_amount || 0)));
+    if (remaining <= 0) return;
+
+    const shares = splitAmountEqually(remaining, names);
+    const stamp = Date.now();
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(`DELETE FROM loan_payments WHERE loan_id = ?`, [loanId]);
+      await db.runAsync(`DELETE FROM loans WHERE id = ?`, [loanId]);
+      for (let i = 0; i < shares.length; i++) {
+        const share = shares[i];
+        if (share.amount <= 0) continue;
+        const newId = `loan-split-${stamp}-${i}-${Math.random().toString(36).slice(2, 5)}`;
+        await db.runAsync(
+          `INSERT INTO loans (id, person_name, direction, total_amount, paid_amount, fee, category, notes, date, due_date, is_settled, account_id)
+           VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, 0, ?)`,
+          [
+            newId,
+            share.personName,
+            row.direction,
+            share.amount,
+            row.category ?? null,
+            row.notes ?? `Dividido de ${row.person_name}`,
+            row.date,
+            row.due_date ?? null,
+            row.account_id ?? null,
+          ]
+        );
+      }
+    });
+    await refreshAll();
+  };
+
+  const deleteLoanRecord = async (
+    loanId: string,
+    deleteLinkedTransactions: boolean = false
+  ) => {
     const target = loans.find((l) => l.id === loanId);
     const db = await getDb();
     let relatedRows: any[] = [];
-    if (target) {
+    const savedPayments = await db.getAllAsync<any>(
+      `SELECT * FROM loan_payments WHERE loan_id = ?`,
+      [loanId]
+    );
+    const reverseTxRowBalance = async (targetDb: typeof db, r: any, factor: 1 | -1) => {
+      if (r.is_applied === 0) return;
+      const feeVal = Number(r.fee || 0);
+      const amt = Number(r.amount || 0);
+      const acc = await targetDb.getFirstAsync<{ type: string }>(
+        'SELECT type FROM accounts WHERE id = ?',
+        [r.account_id]
+      );
+      const isCreditCard = acc?.type === 'credit';
+      if (r.type === 'income') {
+        const netIncome = amt - feeVal;
+        const delta = (isCreditCard ? -netIncome : netIncome) * factor;
+        await targetDb.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [
+          delta,
+          r.account_id,
+        ]);
+      } else if (r.type === 'expense') {
+        const totalOut = amt + feeVal;
+        const delta = (isCreditCard ? totalOut : -totalOut) * factor;
+        await targetDb.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [
+          delta,
+          r.account_id,
+        ]);
+      }
+    };
+
+    if (deleteLinkedTransactions) {
       relatedRows = await db.getAllAsync<any>(
-        `SELECT * FROM transactions WHERE description LIKE ?`,
-        [`%${target.personName.trim()}%`]
+        `SELECT * FROM transactions WHERE loan_id = ?`,
+        [loanId]
       );
-      await db.runAsync(
-        `DELETE FROM transactions WHERE description LIKE ? OR description LIKE ?`,
-        [`%${target.personName.trim()}%`, `%${target.personName.trim()}%`]
-      );
+      for (const rowTx of relatedRows) {
+        await reverseTxRowBalance(db, rowTx, -1);
+      }
+      await db.runAsync(`DELETE FROM transactions WHERE loan_id = ?`, [loanId]);
     }
+    await db.runAsync(`DELETE FROM loan_payments WHERE loan_id = ?`, [loanId]);
     await db.runAsync(`DELETE FROM loans WHERE id = ?`, [loanId]);
+    setLoans((prev) => prev.filter((l) => l.id !== loanId));
+    setLoanPayments((prev) => prev.filter((lp) => lp.loanId !== loanId));
     await refreshAll();
     if (!target) return undefined;
     return async () => {
@@ -1512,9 +1907,47 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           target.accountId ?? null,
         ]
       );
-      await reinsertRawTransactions(restoreDb, relatedRows);
+      for (const lp of savedPayments) {
+        await restoreDb.runAsync(
+          `INSERT OR REPLACE INTO loan_payments (id, loan_id, amount, date, account_id, note)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [lp.id, lp.loan_id, lp.amount, lp.date, lp.account_id ?? null, lp.note ?? null]
+        );
+      }
+      if (relatedRows.length > 0) {
+        await reinsertRawTransactions(restoreDb, relatedRows);
+        for (const rowTx of relatedRows) {
+          await reverseTxRowBalance(restoreDb, rowTx, 1);
+        }
+      }
       await refreshAll();
     };
+  };
+
+  const clearSettledLoans = async (loanIds?: string[]) => {
+    const db = await getDb();
+    if (Array.isArray(loanIds) && loanIds.length === 0) return;
+    let idsToDelete: string[];
+    if (Array.isArray(loanIds) && loanIds.length > 0) {
+      idsToDelete = loanIds;
+    } else {
+      const settledRows = await db.getAllAsync<{ id: string }>(
+        `SELECT id FROM loans WHERE is_settled = 1`
+      );
+      idsToDelete = settledRows.map((r) => r.id);
+    }
+    if (idsToDelete.length === 0) return;
+
+    await db.withTransactionAsync(async () => {
+      for (const lid of idsToDelete) {
+        await db.runAsync(`DELETE FROM loan_payments WHERE loan_id = ?`, [lid]);
+        await db.runAsync(`DELETE FROM loans WHERE id = ? AND is_settled = 1`, [lid]);
+      }
+    });
+    const removedSet = new Set(idsToDelete);
+    setLoans((prev) => prev.filter((l) => !removedSet.has(l.id)));
+    setLoanPayments((prev) => prev.filter((lp) => !removedSet.has(lp.loanId)));
+    await refreshAll();
   };
 
   // --- RASTREADOR DE DEUDAS / CUOTAS (AFFIRM, KLARNA, AFTERPAY, TARJETAS) ---
@@ -1599,37 +2032,70 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     await refreshAll();
   };
 
+  const updateInstallmentsView = useCallback(async (prefs: InstallmentViewPrefs) => {
+    setInstallmentsView(prefs);
+    const db = await getDb();
+    await db.runAsync(
+      `INSERT OR REPLACE INTO app_settings (key, value) VALUES ('installments_view', ?)`,
+      [JSON.stringify(prefs)]
+    );
+  }, []);
+
   const registerInstallmentPayment = async (
     debtId: string,
     paymentAmount: number,
-    fromAccountId?: string
+    fromAccountId?: string,
+    date?: string
   ) => {
-    const target = installmentDebts.find((d) => d.id === debtId);
-    if (!target || paymentAmount <= 0) return;
-
-    const newRemaining = Math.max(0, target.remainingBalance - paymentAmount);
-    const newPaidCount = Math.min(
-      target.installmentsTotal || 99,
-      (target.installmentsPaid || 0) + 1
-    );
-
     const db = await getDb();
+    const row = await db.getFirstAsync<any>(`SELECT * FROM installment_debts WHERE id = ?`, [debtId]);
+    if (!row || paymentAmount <= 0) return;
+
+    const currentRemaining = Number(row.remaining_balance || 0);
+    const totalInst = Number(row.installments_total || 99);
+    const paidInst = Number(row.installments_paid || 0);
+    const newRemaining = Math.max(0, roundMoney2(currentRemaining - paymentAmount));
+    const newPaidCount = Math.min(totalInst, paidInst + 1);
+    const payDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : localDateKey();
+
     await db.runAsync(
       `UPDATE installment_debts SET remaining_balance = ?, installments_paid = ? WHERE id = ?`,
       [newRemaining, newPaidCount, debtId]
     );
 
+    try {
+      const logRow = await db.getFirstAsync<{ value: string }>(
+        `SELECT value FROM app_settings WHERE key = 'installment_payment_log'`
+      );
+      const existingLog: InstallmentPaymentLogEntry[] = logRow?.value
+        ? JSON.parse(logRow.value)
+        : [];
+      const newEntry: InstallmentPaymentLogEntry = {
+        id: `ip-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        debtId,
+        title: row.title || 'Cuota',
+        platform: row.platform || 'Otro',
+        amount: roundMoney2(paymentAmount),
+        date: payDate,
+      };
+      const updatedLog = [newEntry, ...(Array.isArray(existingLog) ? existingLog : [])];
+      await db.runAsync(
+        `INSERT OR REPLACE INTO app_settings (key, value) VALUES ('installment_payment_log', ?)`,
+        [JSON.stringify(updatedLog)]
+      );
+      setInstallmentPaymentLog(updatedLog);
+    } catch {}
+
     // Si eligió descontarlo de una cuenta bancaria, registra el movimiento automáticamente
     if (fromAccountId) {
-      const today = localDateKey();
       await addTransaction({
         accountId: fromAccountId,
         categoryId: 'cat-shopping',
         type: 'expense',
         amount: paymentAmount,
         fee: 0,
-        description: `Pago cuota: ${target.title} (${target.platform})`,
-        date: today,
+        description: `Pago cuota: ${row.title} (${row.platform})`,
+        date: payDate,
       });
       return;
     }
@@ -1723,8 +2189,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     await db.runAsync(
       `INSERT INTO transactions (
-        id, account_id, to_account_id, category_id, type, amount, fee, description, merchant_name, date, is_from_plaid, recurring_id, is_ant_expense, is_applied, remit_country, remit_rate
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+        id, account_id, to_account_id, category_id, type, amount, fee, description, merchant_name, date, is_from_plaid, recurring_id, is_ant_expense, is_applied, remit_country, remit_rate, loan_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         tx.accountId,
@@ -1741,6 +2207,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         shouldApplyNow ? 1 : 0,
         tx.remitCountry ?? null,
         tx.remitRate && tx.remitRate > 0 ? tx.remitRate : null,
+        tx.loanId ?? null,
       ]
     );
 
@@ -1783,6 +2250,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       isApplied: shouldApplyNow,
       remitCountry: tx.remitCountry,
       remitRate: tx.remitRate && tx.remitRate > 0 ? tx.remitRate : undefined,
+      loanId: tx.loanId,
     };
 
     setTransactions((prev) => [newTx, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
@@ -2214,15 +2682,20 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         recurringId: item.id,
       });
 
-      // Si es un pago compartido y aún no le han pagado, enviar la parte ajena a Préstamos bajo la categoría del recurrente
+      // Si es un pago compartido y aún no le han pagado, enviar la parte de cada persona a Préstamos
       if (item.isShared && !item.reimbursedThisCycle && item.type === 'expense') {
-        const peopleCount = item.sharedPeopleCount && item.sharedPeopleCount > 1 ? item.sharedPeopleCount : 2;
-        const myShare = item.myShareAmount && item.myShareAmount > 0 ? item.myShareAmount : finalAmount / peopleCount;
-        const owedByOthers = Math.max(0, Number((finalAmount - myShare).toFixed(2)));
+        const shares = computeSharedPersonShares({
+          totalAmount: finalAmount,
+          myShareAmount: item.myShareAmount,
+          sharedPeopleCount: item.sharedPeopleCount,
+          sharedWithNames: item.sharedWithNames,
+        });
 
-        if (owedByOthers > 0) {
-          const sharedNames = item.sharedWithNames?.trim() || 'Compartido';
-          // Buscar si ya existe un préstamo pendiente del mismo gasto recurrente y misma persona para sumarlo en uno solo
+        const baseStamp = Date.now();
+        for (let idx = 0; idx < shares.length; idx++) {
+          const share = shares[idx];
+          if (share.amount <= 0) continue;
+
           const existingLoan = await db.getFirstAsync<{ id: string; total_amount: number }>(
             `SELECT id, total_amount FROM loans
              WHERE is_settled = 0
@@ -2230,31 +2703,31 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
                AND LOWER(TRIM(COALESCE(category, ''))) = LOWER(TRIM(?))
                AND LOWER(TRIM(person_name)) = LOWER(TRIM(?))
              LIMIT 1`,
-            [item.title, sharedNames]
+            [item.title, share.personName]
           );
 
           if (existingLoan) {
-            const newTotal = Number((Number(existingLoan.total_amount) + owedByOthers).toFixed(2));
+            const newTotal = roundMoney2(Number(existingLoan.total_amount) + share.amount);
             await db.runAsync(
               `UPDATE loans SET total_amount = ?, date = ?, notes = ? WHERE id = ?`,
               [
                 newTotal,
                 today,
-                `Acumulado de ${item.title} (Último cargo: ${today})`,
+                `Parte de ${item.title} · ${today}`,
                 existingLoan.id,
               ]
             );
           } else {
-            const loanId = `loan-shared-${Date.now()}`;
+            const loanId = `loan-shared-${baseStamp}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
             await db.runAsync(
               `INSERT INTO loans (id, person_name, direction, total_amount, paid_amount, fee, category, notes, date, due_date, is_settled, account_id)
                VALUES (?, ?, 'lent', ?, 0, 0, ?, ?, ?, NULL, 0, ?)`,
               [
                 loanId,
-                sharedNames,
-                owedByOthers,
+                share.personName,
+                share.amount,
                 item.title,
-                `Parte compartida de ${item.title} (Mi parte: $${myShare.toFixed(2)})`,
+                `Parte de ${item.title} · ${today}`,
                 today,
                 item.accountId,
               ]
@@ -2366,11 +2839,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       DELETE FROM monthly_budgets;
       DELETE FROM savings_goals;
       DELETE FROM goal_contributions;
+      DELETE FROM loan_payments;
       DELETE FROM loans;
       DELETE FROM installment_debts;
     `);
-    await db.runAsync("DELETE FROM app_settings WHERE key = 'welcome_seen'");
+    await db.runAsync("DELETE FROM app_settings WHERE key IN ('welcome_seen', 'installment_payment_log')");
     setWelcomeSeenState(false);
+    setInstallmentPaymentLog([]);
     await seedDefaultCategoriesOnly(db);
     await clearXpEvents();
     await refreshAll();
@@ -2388,6 +2863,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       savingsGoals,
       goalContributions,
       loans,
+      loanPayments,
       installmentDebts,
       xpEvents: getCachedXpEvents(),
     };
@@ -2400,174 +2876,227 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       throw new Error('Formato de respaldo inválido');
     }
 
+    // 1. Guardar respaldo local automático de seguridad antes de reemplazar los datos
+    try {
+      const safetyJson = exportBackupJson();
+      const baseDir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
+      if (baseDir) {
+        const folderUri = `${baseDir}PerkWallet_Respaldos/`;
+        const folderInfo = await FileSystem.getInfoAsync(folderUri);
+        if (!folderInfo.exists) {
+          await FileSystem.makeDirectoryAsync(folderUri, { intermediates: true });
+        }
+        await FileSystem.writeAsStringAsync(`${folderUri}PerkWallet_PreRestoreBackup.json`, safetyJson, {
+          encoding: FileSystem.EncodingType.UTF8,
+        });
+        await FileSystem.writeAsStringAsync(`${folderUri}PerkWallet_AutoBackup.json`, safetyJson, {
+          encoding: FileSystem.EncodingType.UTF8,
+        });
+      }
+    } catch (backupErr) {
+      console.log('Safety backup before restore skipped:', backupErr);
+    }
+
     const db = await getDb();
-    await db.execAsync(`
-      DELETE FROM transactions;
-      DELETE FROM recurring_items;
-      DELETE FROM accounts;
-      DELETE FROM categories;
-      DELETE FROM monthly_budgets;
-      DELETE FROM savings_goals;
-      DELETE FROM goal_contributions;
-      DELETE FROM loans;
-      DELETE FROM installment_debts;
-    `);
 
-    for (const c of parsed.categories) {
-      await db.runAsync(
-        `INSERT INTO categories (id, name, type, color, icon, is_custom) VALUES (?, ?, ?, ?, ?, ?)`,
-        [c.id, c.name, c.type, c.color, c.icon, c.isCustom ? 1 : 0]
-      );
-    }
-    await seedDefaultCategoriesOnly(db);
+    // 2. Reemplazar todo dentro de una transacción atómica de SQLite (rollback automático si algo falla)
+    await db.withTransactionAsync(async () => {
+      await db.runAsync('DELETE FROM transactions');
+      await db.runAsync('DELETE FROM recurring_items');
+      await db.runAsync('DELETE FROM accounts');
+      await db.runAsync('DELETE FROM categories');
+      await db.runAsync('DELETE FROM monthly_budgets');
+      await db.runAsync('DELETE FROM savings_goals');
+      await db.runAsync('DELETE FROM goal_contributions');
+      await db.runAsync('DELETE FROM loan_payments');
+      await db.runAsync('DELETE FROM loans');
+      await db.runAsync('DELETE FROM installment_debts');
 
-    for (const a of parsed.accounts) {
-      await db.runAsync(
-        `INSERT INTO accounts (
-          id, name, institution, mask, type, balance, currency,
-          include_in_total, is_plaid_connected, plaid_account_id, plaid_item_id, color, last_synced_at,
-          owner_name, is_other_person, credit_limit, closing_day, due_day
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          a.id,
-          a.name,
-          a.institution,
-          a.mask ?? null,
-          a.type,
-          a.balance,
-          a.currency || 'USD',
-          a.includeInTotal ? 1 : 0,
-          a.isPlaidConnected ? 1 : 0,
-          a.plaidAccountId ?? null,
-          a.plaidItemId ?? null,
-          a.color,
-          a.lastSyncedAt ?? null,
-          a.ownerName ?? null,
-          a.isOtherPerson !== undefined ? (a.isOtherPerson ? 1 : 0) : null,
-          a.creditLimit ?? 0,
-          a.closingDay ?? 0,
-          a.dueDay ?? 0,
-        ]
-      );
-    }
+      for (const c of parsed.categories) {
+        await db.runAsync(
+          `INSERT INTO categories (id, name, type, color, icon, is_custom) VALUES (?, ?, ?, ?, ?, ?)`,
+          [c.id, c.name, c.type, c.color, c.icon, c.isCustom ? 1 : 0]
+        );
+      }
+      await seedDefaultCategoriesOnly(db);
 
-    for (const t of parsed.transactions || []) {
-      await db.runAsync(
-        `INSERT INTO transactions (
-          id, account_id, to_account_id, category_id, type, amount, fee, description, merchant_name, date, is_from_plaid, plaid_transaction_id, recurring_id, remit_country, remit_rate
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          t.id,
-          t.accountId,
-          t.toAccountId ?? null,
-          t.categoryId,
-          t.type,
-          t.amount,
-          t.fee ?? 0,
-          t.description,
-          t.merchantName ?? null,
-          t.date,
-          t.isFromPlaid ? 1 : 0,
-          t.plaidTransactionId ?? null,
-          t.recurringId ?? null,
-          t.remitCountry ?? null,
-          t.remitRate ?? null,
-        ]
-      );
-    }
+      for (let i = 0; i < parsed.accounts.length; i++) {
+        const a = parsed.accounts[i];
+        await db.runAsync(
+          `INSERT INTO accounts (
+            id, name, institution, mask, type, balance, currency,
+            include_in_total, is_plaid_connected, plaid_account_id, plaid_item_id, color, last_synced_at,
+            owner_name, is_other_person, holder_name, credit_limit, closing_day, due_day, sort_order
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            a.id,
+            a.name,
+            a.institution,
+            a.mask ?? null,
+            a.type,
+            a.balance,
+            a.currency || 'USD',
+            a.includeInTotal ? 1 : 0,
+            a.isPlaidConnected ? 1 : 0,
+            a.plaidAccountId ?? null,
+            a.plaidItemId ?? null,
+            a.color,
+            a.lastSyncedAt ?? null,
+            a.ownerName ?? null,
+            a.isOtherPerson !== undefined ? (a.isOtherPerson ? 1 : 0) : null,
+            a.holderName ?? null,
+            a.creditLimit ?? 0,
+            a.closingDay ?? 0,
+            a.dueDay ?? 0,
+            a.sortOrder ?? i,
+          ]
+        );
+      }
 
-    for (const r of parsed.recurringItems || []) {
-      await db.runAsync(
-        `INSERT INTO recurring_items (
-          id, title, amount, type, category_id, account_id, frequency, next_due_date, postponed_until, reminder_days, active, notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          r.id,
-          r.title,
-          r.amount,
-          r.type,
-          r.categoryId,
-          r.accountId,
-          r.frequency,
-          r.nextDueDate,
-          r.postponedUntil ?? null,
-          r.reminderDaysBefore !== undefined ? r.reminderDaysBefore : 1,
-          r.active ? 1 : 0,
-          r.notes ?? null,
-        ]
-      );
-    }
+      for (const t of parsed.transactions || []) {
+        await db.runAsync(
+          `INSERT INTO transactions (
+            id, account_id, to_account_id, category_id, type, amount, fee, description, merchant_name, date, is_from_plaid, plaid_transaction_id, recurring_id, is_ant_expense, is_applied, remit_country, remit_rate, loan_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            t.id,
+            t.accountId,
+            t.toAccountId ?? null,
+            t.categoryId,
+            t.type,
+            t.amount,
+            t.fee ?? 0,
+            t.description,
+            t.merchantName ?? null,
+            t.date,
+            t.isFromPlaid ? 1 : 0,
+            t.plaidTransactionId ?? null,
+            t.recurringId ?? null,
+            t.isAntExpense ? 1 : 0,
+            t.isApplied === false ? 0 : 1,
+            t.remitCountry ?? null,
+            t.remitRate ?? null,
+            t.loanId ?? null,
+          ]
+        );
+      }
 
-    for (const b of parsed.monthlyBudgets || []) {
-      await db.runAsync(
-        `INSERT INTO monthly_budgets (id, title, limit_amount, category_id, manual_spent, color, icon)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [b.id, b.title, b.limitAmount, b.categoryId ?? null, b.manualSpent || 0, b.color, b.icon]
-      );
-    }
+      for (const r of parsed.recurringItems || []) {
+        await db.runAsync(
+          `INSERT INTO recurring_items (
+            id, title, amount, type, category_id, account_id, frequency, next_due_date, postponed_until, reminder_days, active, notes,
+            is_shared, shared_with_names, shared_people_count, my_share_amount, reimbursed_this_cycle
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            r.id,
+            r.title,
+            r.amount,
+            r.type,
+            r.categoryId,
+            r.accountId,
+            r.frequency,
+            r.nextDueDate,
+            r.postponedUntil ?? null,
+            r.reminderDaysBefore !== undefined ? r.reminderDaysBefore : 1,
+            r.active ? 1 : 0,
+            r.notes ?? null,
+            r.isShared ? 1 : 0,
+            r.sharedWithNames ?? null,
+            r.sharedPeopleCount ?? 1,
+            r.myShareAmount ?? 0,
+            r.reimbursedThisCycle ? 1 : 0,
+          ]
+        );
+      }
 
-    for (const g of parsed.savingsGoals || []) {
-      const targetDate = g.targetDate ?? g.deadline ?? null;
-      await db.runAsync(
-        `INSERT INTO savings_goals (id, title, target_amount, saved_amount, color, icon, deadline, target_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [g.id, g.title, g.targetAmount, g.savedAmount || 0, g.color, g.icon, targetDate, targetDate]
-      );
-    }
+      for (const b of parsed.monthlyBudgets || []) {
+        await db.runAsync(
+          `INSERT INTO monthly_budgets (id, title, limit_amount, category_id, manual_spent, color, icon)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [b.id, b.title, b.limitAmount, b.categoryId ?? null, b.manualSpent || 0, b.color, b.icon]
+        );
+      }
 
-    for (const gc of parsed.goalContributions || []) {
-      await db.runAsync(
-        `INSERT INTO goal_contributions (id, goal_id, amount, date) VALUES (?, ?, ?, ?)`,
-        [gc.id, gc.goalId, gc.amount || 0, gc.date]
-      );
-    }
+      for (const g of parsed.savingsGoals || []) {
+        const targetDate = g.targetDate ?? g.deadline ?? null;
+        await db.runAsync(
+          `INSERT INTO savings_goals (id, title, target_amount, saved_amount, color, icon, deadline, target_date)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [g.id, g.title, g.targetAmount, g.savedAmount || 0, g.color, g.icon, targetDate, targetDate]
+        );
+      }
 
-    for (const l of parsed.loans || []) {
-      await db.runAsync(
-        `INSERT INTO loans (id, person_name, direction, total_amount, paid_amount, notes, date, due_date, is_settled, account_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          l.id,
-          l.personName,
-          l.direction,
-          l.totalAmount,
-          l.paidAmount || 0,
-          l.notes ?? null,
-          l.date,
-          l.dueDate ?? null,
-          l.isSettled ? 1 : 0,
-          l.accountId ?? null,
-        ]
-      );
-    }
+      for (const gc of parsed.goalContributions || []) {
+        await db.runAsync(
+          `INSERT INTO goal_contributions (id, goal_id, amount, date) VALUES (?, ?, ?, ?)`,
+          [gc.id, gc.goalId, gc.amount || 0, gc.date]
+        );
+      }
 
-    for (const d of parsed.installmentDebts || []) {
-      await db.runAsync(
-        `INSERT INTO installment_debts (
-          id, title, platform, total_amount, remaining_balance, minimum_payment,
-          interest_rate, due_dates, installments_total, installments_paid, color, icon,
-          frequency, first_due_date, reminder_days, account_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          d.id,
-          d.title,
-          d.platform || 'Affirm',
-          d.totalAmount,
-          d.remainingBalance,
-          d.minimumPayment || 0,
-          d.interestRate || 0,
-          d.dueDates || 'Mensual',
-          d.installmentsTotal || 4,
-          d.installmentsPaid || 0,
-          d.color || '#38BDF8',
-          d.icon || 'card-outline',
-          d.frequency || 'monthly',
-          d.firstDueDate ?? null,
-          d.reminderDaysBefore ?? 1,
-          d.accountId ?? null,
-        ]
-      );
-    }
+      for (const l of parsed.loans || []) {
+        await db.runAsync(
+          `INSERT INTO loans (id, person_name, direction, total_amount, paid_amount, fee, category, notes, date, due_date, is_settled, account_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            l.id,
+            l.personName,
+            l.direction,
+            l.totalAmount,
+            l.paidAmount || 0,
+            l.fee ?? 0,
+            l.category ?? null,
+            l.notes ?? null,
+            l.date,
+            l.dueDate ?? null,
+            l.isSettled ? 1 : 0,
+            l.accountId ?? null,
+          ]
+        );
+      }
+
+      for (const lp of parsed.loanPayments || []) {
+        await db.runAsync(
+          `INSERT INTO loan_payments (id, loan_id, amount, date, account_id, note)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            lp.id,
+            lp.loanId,
+            lp.amount || 0,
+            lp.date,
+            lp.accountId ?? null,
+            lp.note ?? null,
+          ]
+        );
+      }
+
+      for (const d of parsed.installmentDebts || []) {
+        await db.runAsync(
+          `INSERT INTO installment_debts (
+            id, title, platform, total_amount, remaining_balance, minimum_payment,
+            interest_rate, due_dates, installments_total, installments_paid, color, icon,
+            frequency, first_due_date, reminder_days, account_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            d.id,
+            d.title,
+            d.platform || 'Affirm',
+            d.totalAmount,
+            d.remainingBalance,
+            d.minimumPayment || 0,
+            d.interestRate || 0,
+            d.dueDates || 'Mensual',
+            d.installmentsTotal || 4,
+            d.installmentsPaid || 0,
+            d.color || '#38BDF8',
+            d.icon || 'card-outline',
+            d.frequency || 'monthly',
+            d.firstDueDate ?? null,
+            d.reminderDaysBefore ?? 1,
+            d.accountId ?? null,
+          ]
+        );
+      }
+    });
 
     if (Array.isArray((parsed as any).xpEvents)) {
       await importXpEvents((parsed as any).xpEvents);
@@ -2710,7 +3239,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       savingsGoals,
       goalContributions,
       loans,
+      loanPayments,
       installmentDebts,
+      installmentPaymentLog,
+      installmentsView,
+      updateInstallmentsView,
       lastDriveBackupAt,
       recordDriveBackupTimestamp,
       includedTotalBalance,
@@ -2727,6 +3260,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       toggleAccountIncludeInTotal,
       addManualAccount,
       connectCustomUSBank,
+      updateAccount,
       updateAccountBalanceAndMask,
       updateCreditCardDetails,
       deleteAccount,
@@ -2747,7 +3281,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       addLoanRecord,
       updateLoanRecord,
       registerLoanPayment,
+      splitLoanByPerson,
       deleteLoanRecord,
+      clearSettledLoans,
       addInstallmentDebt,
       updateInstallmentDebt,
       registerInstallmentPayment,
@@ -2808,7 +3344,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       savingsGoals,
       goalContributions,
       loans,
+      loanPayments,
       installmentDebts,
+      installmentPaymentLog,
+      installmentsView,
       lastDriveBackupAt,
       includedTotalBalance,
       ownSavingsBalance,
@@ -2830,6 +3369,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       driveEmail,
       autoDriveBackupEnabled,
       refreshAll,
+      updateInstallmentsView,
       setPrivacyMode,
       markMonthSummaryShown,
       markWelcomeSeen,

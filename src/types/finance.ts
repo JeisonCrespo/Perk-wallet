@@ -23,6 +23,7 @@ export interface BankAccount {
   // Nombre del dueño o etiqueta de quién es este dinero (especialmente útil en cuentas separadas)
   ownerName?: string;
   isOtherPerson?: boolean; // true = dinero ajeno, false = cuenta propia, undefined = legado por ownerName
+  holderName?: string; // Quién guarda el dinero propio (ej. "Yo", "Papá", "Primo")
   // Campos exclusivos para control de Tarjetas de Crédito en EE. UU.
   creditLimit?: number; // Límite total de la tarjeta ($ USD)
   closingDay?: number; // Día de corte (Statement Closing Date, 1-31)
@@ -105,6 +106,15 @@ export interface LoanRecord {
   accountId?: string; // Cuenta bancaria de donde se prestó o a donde entró
 }
 
+export interface LoanPayment {
+  id: string;
+  loanId: string;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  accountId?: string;
+  note?: string;
+}
+
 export interface InstallmentDebt {
   id: string;
   title: string; // Ej. "Affirm - Amazon", "Klarna - Ropa", "Afterpay", "Tarjeta Chase"
@@ -142,6 +152,7 @@ export interface Transaction {
   isApplied?: boolean; // false si es fecha futura y aún no se ha aplicado al saldo
   remitCountry?: string; // País destino si es envío a familia
   remitRate?: number; // Tasa de cambio aplicada (1 moneda origen = X destino)
+  loanId?: string; // Préstamo vinculado (para borrar con precisión sin tocar otros movimientos)
 }
 
 export interface RecurringItem {

@@ -3,9 +3,12 @@ import { Alert, BackHandler, Pressable, ScrollView, Text } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  ArrowUpDown,
   Bell,
   Car,
   Check,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Edit3,
   Ellipsis,
@@ -39,8 +42,9 @@ import { AccountSelectorField, CategorySelectorField } from '../../src/component
 import { DateField } from '../../src/components/DatePickerModal';
 import { formatMoney } from '../../src/constants/currencies';
 import { localDateKey } from '../../src/utils/dates';
-import { formatMoneyWhole, pluralCount } from '../../src/utils/formatters';
+import { formatDayShort, formatMoneyWhole, pluralCount } from '../../src/utils/formatters';
 import { parseMoneyInput } from '../../src/utils/money';
+import { roundMoney2, splitSharedNames } from '../../src/utils/sharedLoans';
 import {
   BNPL_PLATFORMS,
   CATEGORY_COLOR_PALETTE,
@@ -88,6 +92,12 @@ import { ActionList, EmptyState, GoalCard, usePrivacy } from '../../src/ui/featu
 import { useUndo } from '../../src/context/UndoContext';
 import { hapticSuccess } from '../../src/utils/haptics';
 import { computeGoalMetrics } from '../../src/utils/goalMetrics';
+import {
+  buildInstallmentsView,
+  calculateProjectedDates,
+  getNextDueDate,
+  InstallmentSortMode,
+} from '../../src/utils/installmentDates';
 
 type ControlSubTab = 'recurring' | 'debts' | 'loans' | 'goals';
 
@@ -104,47 +114,6 @@ const GOAL_ICONS: { key: string; label: string; Icon: LucideIcon }[] = [
   { key: 'laptop-outline', label: 'Equipo', Icon: Laptop },
 ];
 
-export const calculateProjectedDates = (
-  firstDateStr: string,
-  freq: 'monthly' | 'biweekly' | 'weekly',
-  totalInst: number,
-  paidInst: number
-) => {
-  if (!firstDateStr || !firstDateStr.includes('-')) return [];
-  const parts = firstDateStr.split('-').map(Number);
-  if (parts.length !== 3 || isNaN(parts[0]) || isNaN(parts[1]) || isNaN(parts[2])) return [];
-
-  const projected: { installmentNumber: number; dateStr: string; label: string }[] = [];
-  const remainingCount = Math.max(0, totalInst - paidInst);
-
-  for (let i = 0; i < remainingCount; i++) {
-    const instNumber = paidInst + i + 1;
-    const baseDate = new Date(parts[0], parts[1] - 1, parts[2]);
-
-    if (freq === 'monthly') {
-      baseDate.setMonth(baseDate.getMonth() + i);
-    } else if (freq === 'biweekly') {
-      baseDate.setDate(baseDate.getDate() + i * 14);
-    } else if (freq === 'weekly') {
-      baseDate.setDate(baseDate.getDate() + i * 7);
-    }
-
-    const y = baseDate.getFullYear();
-    const m = String(baseDate.getMonth() + 1).padStart(2, '0');
-    const d = String(baseDate.getDate()).padStart(2, '0');
-    const dateStr = `${y}-${m}-${d}`;
-    const label = baseDate.toLocaleDateString('es-US', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    });
-
-    projected.push({ installmentNumber: instNumber, dateStr, label });
-  }
-
-  return projected;
-};
-
 export default function ControlScreen() {
   const { c } = useUI();
   const { mask } = usePrivacy();
@@ -153,12 +122,17 @@ export default function ControlScreen() {
     recurringItems,
     accounts,
     categories,
+    transactions,
     accountMap,
     categoryMap,
     loans,
+    loanPayments,
     savingsGoals,
     goalContributions,
     installmentDebts,
+    installmentPaymentLog,
+    installmentsView,
+    updateInstallmentsView,
     isOtherPersonAccount,
     addRecurringItem,
     updateRecurringItem,
@@ -171,7 +145,9 @@ export default function ControlScreen() {
     addLoanRecord,
     updateLoanRecord,
     registerLoanPayment,
+    splitLoanByPerson,
     deleteLoanRecord,
+    clearSettledLoans,
     addInstallmentDebt,
     updateInstallmentDebt,
     registerInstallmentPayment,
@@ -312,8 +288,15 @@ export default function ControlScreen() {
   const [payingDebtId, setPayingDebtId] = useState<string | null>(null);
   const [debtPaymentInput, setDebtPaymentInput] = useState('');
   const [debtPayFromAccId, setDebtPayFromAccId] = useState<string>('');
+  const [debtPayDate, setDebtPayDate] = useState(() => localDateKey());
+  const [showDebtSortModal, setShowDebtSortModal] = useState(false);
+  const [showLaterDebts, setShowLaterDebts] = useState(false);
+  const [showCompletedDebtsSheet, setShowCompletedDebtsSheet] = useState(false);
 
   // --- Estados Préstamos ---
+  const [showSettledLoansSheet, setShowSettledLoansSheet] = useState(false);
+  const [settledLoansTab, setSettledLoansTab] = useState<'lent' | 'borrowed'>('lent');
+  const [expandedSettledLoanMenuId, setExpandedSettledLoanMenuId] = useState<string | null>(null);
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [editingLoan, setEditingLoan] = useState<LoanRecord | null>(null);
   const [personName, setPersonName] = useState('');
@@ -328,6 +311,65 @@ export default function ControlScreen() {
   const [loanPaymentInput, setLoanPaymentInput] = useState('');
   const [loanPayFee, setLoanPayFee] = useState('');
   const [loanPayAccountId, setLoanPayAccountId] = useState('');
+  const [loanPayDate, setLoanPayDate] = useState(localDateKey());
+
+  // --- Hoja "Cobrar" de recurrente compartido ---
+  const [collectRecItem, setCollectRecItem] = useState<RecurringItem | null>(null);
+  const [collectAccountId, setCollectAccountId] = useState('');
+  const [collectDate, setCollectDate] = useState(localDateKey());
+  const [collectPartialLoanId, setCollectPartialLoanId] = useState<string | null>(null);
+  const [collectPartialInput, setCollectPartialInput] = useState('');
+
+  const loanPaymentsMap = useMemo(() => {
+    const map = new Map<string, typeof loanPayments>();
+    for (const lp of loanPayments) {
+      const list = map.get(lp.loanId) || [];
+      list.push(lp);
+      map.set(lp.loanId, list);
+    }
+    return map;
+  }, [loanPayments]);
+
+  const openCollectSheet = (item: RecurringItem) => {
+    setCollectRecItem(item);
+    setCollectAccountId(item.accountId || sortedAccounts[0]?.id || '');
+    setCollectDate(localDateKey());
+    setCollectPartialLoanId(null);
+    setCollectPartialInput('');
+  };
+
+  const collectSheetData = useMemo(() => {
+    if (!collectRecItem) return null;
+    const titleNorm = collectRecItem.title.trim().toLowerCase();
+    const allForRec = currencyLoans.filter(
+      (l) => l.direction === 'lent' && (l.category || '').trim().toLowerCase() === titleNorm
+    );
+    const unsettledForRec = allForRec.filter((l) => !l.isSettled);
+    let cycleLoans = allForRec;
+    if (unsettledForRec.length > 0) {
+      const activeFloor = unsettledForRec.reduce(
+        (min, l) => (l.date < min ? l.date : min),
+        unsettledForRec[0].date
+      );
+      cycleLoans = allForRec.filter((l) => !l.isSettled || l.date >= activeFloor);
+    } else if (allForRec.length > 0) {
+      const latestDate = allForRec.reduce(
+        (max, l) => (l.date > max ? l.date : max),
+        allForRec[0].date
+      );
+      cycleLoans = allForRec.filter((l) => l.date >= latestDate);
+    }
+    const totalExpected = roundMoney2(cycleLoans.reduce((sum, l) => sum + l.totalAmount, 0));
+    const totalCollected = roundMoney2(cycleLoans.reduce((sum, l) => sum + l.paidAmount, 0));
+    const totalPending = roundMoney2(Math.max(0, totalExpected - totalCollected));
+    return {
+      loans: cycleLoans,
+      unsettledLoans: cycleLoans.filter((l) => !l.isSettled),
+      totalExpected,
+      totalCollected,
+      totalPending,
+    };
+  }, [collectRecItem, currencyLoans]);
 
   // --- Estados Metas ---
   const [showGoalModal, setShowGoalModal] = useState(false);
@@ -711,14 +753,32 @@ export default function ControlScreen() {
     return [...active, ...settled];
   }, [currencyDebts, payoffStrategy]);
 
-  const totalDebtRemaining = useMemo(
-    () => currencyDebts.reduce((sum, d) => sum + d.remainingBalance, 0),
-    [currencyDebts]
+  const firstToPayDebtId = useMemo(
+    () => sortedDebts.find((d) => d.remainingBalance > 0)?.id ?? null,
+    [sortedDebts]
   );
 
+  const installmentsViewData = useMemo(
+    () =>
+      buildInstallmentsView({
+        debts: currencyDebts,
+        paymentLog: installmentPaymentLog,
+        transactions,
+        platformFilter: installmentsView.platformFilter,
+        sortBy: installmentsView.sortBy,
+        todayStr: localDateKey(),
+      }),
+    [currencyDebts, installmentPaymentLog, transactions, installmentsView]
+  );
+
+  const totalDebtRemaining = installmentsViewData.filteredRemainingTotal;
+
   const totalMinimumMonthly = useMemo(
-    () => currencyDebts.filter((d) => d.remainingBalance > 0).reduce((s, d) => s + d.minimumPayment, 0),
-    [currencyDebts]
+    () =>
+      installmentsViewData.filteredDebts
+        .filter((d) => d.remainingBalance > 0)
+        .reduce((s, d) => s + d.minimumPayment, 0),
+    [installmentsViewData.filteredDebts]
   );
 
   const estimatedMonthsToPayoffAll = useMemo(() => {
@@ -740,6 +800,50 @@ export default function ControlScreen() {
   const totalOwedToMe = owedToMeList.reduce((sum, l) => sum + (l.totalAmount - l.paidAmount), 0);
   const totalIOwe = iOweList.reduce((sum, l) => sum + (l.totalAmount - l.paidAmount), 0);
 
+  const pendingLoans = useMemo(
+    () => currencyLoans.filter((l) => !l.isSettled),
+    [currencyLoans]
+  );
+  const settledLoans = useMemo(
+    () => currencyLoans.filter((l) => l.isSettled),
+    [currencyLoans]
+  );
+  const settledLentLoans = useMemo(
+    () => settledLoans.filter((l) => l.direction === 'lent'),
+    [settledLoans]
+  );
+  const settledBorrowedLoans = useMemo(
+    () => settledLoans.filter((l) => l.direction === 'borrowed'),
+    [settledLoans]
+  );
+  const settledLoansTotal = useMemo(
+    () => settledLoans.reduce((sum, l) => sum + l.totalAmount, 0),
+    [settledLoans]
+  );
+  const settledSummaryActionLabel = useMemo(() => {
+    if (settledLoans.length === 0) return 'cobrado';
+    if (settledLoans.every((l) => l.direction === 'lent')) return 'cobrado';
+    if (settledLoans.every((l) => l.direction === 'borrowed')) return 'pagado';
+    return 'completado';
+  }, [settledLoans]);
+
+  const completedDebtsTotal = useMemo(
+    () => installmentsViewData.completed.reduce((sum, d) => sum + d.totalAmount, 0),
+    [installmentsViewData.completed]
+  );
+
+  useEffect(() => {
+    if (showSettledLoansSheet && settledLoans.length === 0) {
+      setShowSettledLoansSheet(false);
+    }
+  }, [showSettledLoansSheet, settledLoans.length]);
+
+  useEffect(() => {
+    if (showCompletedDebtsSheet && installmentsViewData.completed.length === 0) {
+      setShowCompletedDebtsSheet(false);
+    }
+  }, [showCompletedDebtsSheet, installmentsViewData.completed.length]);
+
   const handleHeaderAdd = () => {
     if (subTab === 'recurring') openAddRecurringModal();
     else if (subTab === 'debts') openNewDebtModal();
@@ -752,7 +856,18 @@ export default function ControlScreen() {
       <Screen scrollRef={scrollRef}>
         <ScreenHeader
           title="Control"
-          right={<IconButton icon={Plus} label="Agregar" variant="primary" onPress={handleHeaderAdd} />}
+          right={
+            <>
+              {subTab === 'debts' ? (
+                <IconButton
+                  icon={ArrowUpDown}
+                  label="Ordenar cuotas"
+                  onPress={() => setShowDebtSortModal(true)}
+                />
+              ) : null}
+              <IconButton icon={Plus} label="Agregar" variant="primary" onPress={handleHeaderAdd} />
+            </>
+          }
         />
 
         <Segmented
@@ -859,8 +974,8 @@ export default function ControlScreen() {
                             }
                           />
                           <LinkText
-                            label={item.reimbursedThisCycle ? 'Reembolso recibido' : 'Marcar cobrado'}
-                            onPress={() => toggleRecurringReimbursed(item.id)}
+                            label={item.reimbursedThisCycle ? 'Cobrado ✓' : 'Cobrar'}
+                            onPress={() => openCollectSheet(item)}
                           />
                         </Stack>
                       ) : null}
@@ -916,7 +1031,7 @@ export default function ControlScreen() {
                     {mask(formatMoneyWhole(totalDebtRemaining, cur))}
                   </Text>
                   <Text style={[T.label, { color: c.textSecondary }]}>
-                    en {pluralCount(sortedDebts.length, 'plan', 'planes')}
+                    en {pluralCount(installmentsViewData.filteredActiveCount, 'plan', 'planes')}
                   </Text>
                 </Row>
                 <Text style={[T.captionStrong, { color: c.textSecondary }]}>Estrategia de pago</Text>
@@ -952,31 +1067,209 @@ export default function ControlScreen() {
                 ) : null}
               </Card>
 
-              <Section header={<Overline>Planes activos</Overline>}>
-                {sortedDebts.map((debt, idx) => {
-                  const firstActive = idx === 0 && debt.remainingBalance > 0;
-                  return (
-                    <InstallmentCard
-                      key={debt.id}
-                      tile={
-                        <IconTile
-                          letter={debt.platform.charAt(0).toUpperCase()}
-                          color={debt.color}
-                        />
-                      }
-                      title={debt.title}
-                      subtitle={`${debt.platform} · ${debt.frequency || 'mensual'} · ${debt.interestRate}% APR`}
-                      total={debt.installmentsTotal}
-                      paid={debt.installmentsPaid}
-                      remaining={mask(formatMoneyWhole(debt.remainingBalance, cur))}
-                      nextDate={debt.firstDueDate || debt.dueDates}
-                      nextAmount={mask(formatMoneyWhole(debt.minimumPayment, cur))}
-                      first={firstActive}
-                      onPress={() => setSelectedDebtMenu(debt)}
+              <ChipRow>
+                <Chip
+                  label="Todas"
+                  active={
+                    installmentsView.platformFilter === 'ALL' ||
+                    !installmentsViewData.platformChips.some(
+                      (p) => p.platform === installmentsView.platformFilter
+                    )
+                  }
+                  onPress={() =>
+                    updateInstallmentsView({
+                      ...installmentsView,
+                      platformFilter: 'ALL',
+                    })
+                  }
+                />
+                {installmentsViewData.platformChips.map((chip) => (
+                  <Chip
+                    key={chip.platform}
+                    label={`${chip.platform} · ${chip.count}`}
+                    active={installmentsView.platformFilter === chip.platform}
+                    onPress={() =>
+                      updateInstallmentsView({
+                        ...installmentsView,
+                        platformFilter: chip.platform,
+                      })
+                    }
+                  />
+                ))}
+              </ChipRow>
+
+              {installmentsViewData.allThisMonthPaid ? (
+                <Stack gap={S.headerGap}>
+                  <BannerBox tone="primary" icon={Check} title="✓ Ya pagaste todo lo de este mes" />
+                  {installmentsViewData.paidThisMonth.count > 0 ? (
+                    <Text style={[T.caption, { color: c.textMuted }]}>
+                      {`Pagadas este mes: ${installmentsViewData.paidThisMonth.count} · ${mask(
+                        formatMoney(installmentsViewData.paidThisMonth.totalAmount, cur)
+                      )}`}
+                    </Text>
+                  ) : null}
+                </Stack>
+              ) : null}
+
+              {installmentsViewData.thisMonth.items.length > 0 ? (
+                <Section
+                  header={
+                    <SectionHeader
+                      title={`Este mes (${installmentsViewData.thisMonthLabel}) · ${mask(
+                        formatMoney(installmentsViewData.thisMonth.totalDue, cur)
+                      )} por pagar`}
                     />
-                  );
-                })}
-              </Section>
+                  }
+                >
+                  <Text style={[T.caption, { color: c.textMuted }]}>
+                    {`Pagadas este mes: ${installmentsViewData.paidThisMonth.count} · ${mask(
+                      formatMoney(installmentsViewData.paidThisMonth.totalAmount, cur)
+                    )}`}
+                  </Text>
+                  {installmentsViewData.thisMonth.items.map((item) => {
+                    const { debt, nextDueDate: nextDue, isOverdue, monthNote } = item;
+                    const freqText =
+                      debt.frequency === 'biweekly'
+                        ? 'quincenal'
+                        : debt.frequency === 'weekly'
+                        ? 'semanal'
+                        : 'mensual';
+                    return (
+                      <InstallmentCard
+                        key={debt.id}
+                        tile={
+                          <IconTile
+                            letter={debt.platform.charAt(0).toUpperCase()}
+                            color={debt.color}
+                          />
+                        }
+                        title={debt.title}
+                        subtitle={`${debt.platform} · ${freqText} · ${debt.interestRate}% APR`}
+                        total={debt.installmentsTotal}
+                        paid={debt.installmentsPaid}
+                        remaining={mask(formatMoneyWhole(debt.remainingBalance, cur))}
+                        nextDate={nextDue ? formatDayShort(nextDue) : debt.dueDates}
+                        nextAmount={mask(formatMoneyWhole(debt.minimumPayment, cur))}
+                        first={debt.id === firstToPayDebtId}
+                        overdue={isOverdue}
+                        note={monthNote}
+                        onPress={() => setSelectedDebtMenu(debt)}
+                      />
+                    );
+                  })}
+                </Section>
+              ) : null}
+
+              {installmentsViewData.nextMonth.items.length > 0 ? (
+                <Section
+                  header={
+                    <SectionHeader
+                      title={`Próximo mes (${installmentsViewData.nextMonthLabel}) · ${mask(
+                        formatMoney(installmentsViewData.nextMonth.totalDue, cur)
+                      )} por pagar`}
+                    />
+                  }
+                >
+                  {installmentsViewData.nextMonth.items.map((item) => {
+                    const { debt, nextDueDate: nextDue } = item;
+                    const freqText =
+                      debt.frequency === 'biweekly'
+                        ? 'quincenal'
+                        : debt.frequency === 'weekly'
+                        ? 'semanal'
+                        : 'mensual';
+                    return (
+                      <InstallmentCard
+                        key={debt.id}
+                        tile={
+                          <IconTile
+                            letter={debt.platform.charAt(0).toUpperCase()}
+                            color={debt.color}
+                          />
+                        }
+                        title={debt.title}
+                        subtitle={`${debt.platform} · ${freqText} · ${debt.interestRate}% APR`}
+                        total={debt.installmentsTotal}
+                        paid={debt.installmentsPaid}
+                        remaining={mask(formatMoneyWhole(debt.remainingBalance, cur))}
+                        nextDate={nextDue ? formatDayShort(nextDue) : debt.dueDates}
+                        nextAmount={mask(formatMoneyWhole(debt.minimumPayment, cur))}
+                        first={debt.id === firstToPayDebtId}
+                        onPress={() => setSelectedDebtMenu(debt)}
+                      />
+                    );
+                  })}
+                </Section>
+              ) : null}
+
+              {installmentsViewData.later.items.length > 0 ? (
+                <Stack gap={S.headerGap}>
+                  <OptionRow
+                    title={`Más adelante · ${pluralCount(
+                      installmentsViewData.later.items.length,
+                      'plan',
+                      'planes'
+                    )}`}
+                    subtitle={`${mask(formatMoney(installmentsViewData.later.totalDue, cur))} por pagar`}
+                    right={
+                      showLaterDebts ? (
+                        <ChevronDown size={18} color={c.textSecondary} />
+                      ) : (
+                        <ChevronRight size={18} color={c.textSecondary} />
+                      )
+                    }
+                    onPress={() => setShowLaterDebts((v) => !v)}
+                  />
+                  {showLaterDebts
+                    ? installmentsViewData.later.items.map((item) => {
+                        const { debt, nextDueDate: nextDue } = item;
+                        const freqText =
+                          debt.frequency === 'biweekly'
+                            ? 'quincenal'
+                            : debt.frequency === 'weekly'
+                            ? 'semanal'
+                            : 'mensual';
+                        return (
+                          <InstallmentCard
+                            key={debt.id}
+                            tile={
+                              <IconTile
+                                letter={debt.platform.charAt(0).toUpperCase()}
+                                color={debt.color}
+                              />
+                            }
+                            title={debt.title}
+                            subtitle={`${debt.platform} · ${freqText} · ${debt.interestRate}% APR`}
+                            total={debt.installmentsTotal}
+                            paid={debt.installmentsPaid}
+                            remaining={mask(formatMoneyWhole(debt.remainingBalance, cur))}
+                            nextDate={nextDue ? formatDayShort(nextDue) : debt.dueDates}
+                            nextAmount={mask(formatMoneyWhole(debt.minimumPayment, cur))}
+                            first={debt.id === firstToPayDebtId}
+                            onPress={() => setSelectedDebtMenu(debt)}
+                          />
+                        );
+                      })
+                    : null}
+                </Stack>
+              ) : null}
+
+              {installmentsViewData.completed.length > 0 ? (
+                <ListGroup>
+                  <SettingRow
+                    icon={Check}
+                    tone="primary"
+                    title="Cuotas terminadas"
+                    subtitle={`${pluralCount(
+                      installmentsViewData.completed.length,
+                      'plan',
+                      'planes'
+                    )} · ${mask(formatMoney(completedDebtsTotal, cur))} pagado`}
+                    chevron
+                    onPress={() => setShowCompletedDebtsSheet(true)}
+                  />
+                </ListGroup>
+              ) : null}
             </>
           )
         ) : null}
@@ -1005,25 +1298,27 @@ export default function ControlScreen() {
               header={
                 <SectionHeader
                   title="Registros"
-                  count={currencyLoans.length}
+                  count={pendingLoans.length}
                   countTone="warning"
                 />
               }
             >
-              {currencyLoans.length === 0 ? (
+              {pendingLoans.length === 0 ? (
                 <EmptyState
                   icon={Users}
-                  title="Sin préstamos registrados"
+                  title={settledLoans.length > 0 ? 'Sin préstamos pendientes' : 'Sin préstamos registrados'}
                   text="Registra dinero que prestaste o que te prestaron."
                   actionLabel="Agregar préstamo"
                   onAction={openNewLoanModal}
                 />
               ) : (
-                currencyLoans.map((loan) => {
+                pendingLoans.map((loan) => {
                   const pct =
                     loan.totalAmount > 0 ? Math.min(1, loan.paidAmount / loan.totalAmount) : 0;
                   const remaining = Math.max(0, loan.totalAmount - loan.paidAmount);
                   const isLent = loan.direction === 'lent';
+                  const paymentsForLoan = loanPaymentsMap.get(loan.id) || [];
+                  const canSplitNames = !loan.isSettled && splitSharedNames(loan.personName).length > 1;
                   return (
                     <Card key={loan.id} style={{ gap: 12 }}>
                       <ListRow
@@ -1034,8 +1329,12 @@ export default function ControlScreen() {
                             tone={isLent ? 'primary' : 'danger'}
                           />
                         }
-                        title={loan.personName}
-                        subtitle={`${isLent ? 'Me debe' : 'Le debo'}${loan.category ? ` · ${loan.category}` : ''}${loan.dueDate ? ` · vence ${loan.dueDate}` : ''}`}
+                        title={loan.category ? `${loan.personName} · ${loan.category}` : loan.personName}
+                        subtitle={`${
+                          isLent
+                            ? `Debe ${mask(formatMoney(remaining, cur))}`
+                            : `Le debo ${mask(formatMoney(remaining, cur))}`
+                        }${loan.dueDate ? ` · vence ${loan.dueDate}` : ''}`}
                         right={
                           <Amount
                             formatted={mask(formatMoney(remaining, cur))}
@@ -1046,21 +1345,27 @@ export default function ControlScreen() {
                       <ProgressBar value={pct} color={isLent ? c.primary : c.danger} />
                       <MetaRow
                         left={`Abonado: ${mask(formatMoney(loan.paidAmount, cur))} de ${mask(formatMoney(loan.totalAmount, cur))}`}
-                        right={loan.isSettled ? 'Pagado completo' : `${Math.round(pct * 100)}%`}
+                        right={`${Math.round(pct * 100)}%`}
                       />
+                      {paymentsForLoan.length > 0 ? (
+                        <Text style={[T.caption, { color: c.textMuted }]}>
+                          {`Pagos: ${paymentsForLoan
+                            .map((lp) => `${mask(formatMoney(lp.amount, cur))} · ${formatDayShort(lp.date)}`)
+                            .join(', ')}`}
+                        </Text>
+                      ) : null}
                       <Row gap={S.tileGap}>
-                        {!loan.isSettled ? (
-                          <Button
-                            label={isLent ? 'Registrar cobro' : 'Registrar pago'}
-                            flex
-                            onPress={() => {
-                              setPayingLoanId(loan.id);
-                              setLoanPaymentInput(remaining.toFixed(2));
-                              setLoanPayFee('');
-                              setLoanPayAccountId(loan.accountId || sortedAccounts[0]?.id || '');
-                            }}
-                          />
-                        ) : null}
+                        <Button
+                          label={isLent ? 'Registrar cobro' : 'Registrar pago'}
+                          flex
+                          onPress={() => {
+                            setPayingLoanId(loan.id);
+                            setLoanPaymentInput(remaining.toFixed(2));
+                            setLoanPayFee('');
+                            setLoanPayAccountId(loan.accountId || sortedAccounts[0]?.id || '');
+                            setLoanPayDate(localDateKey());
+                          }}
+                        />
                         <IconButton
                           icon={Ellipsis}
                           label="Más opciones"
@@ -1068,11 +1373,41 @@ export default function ControlScreen() {
                           onPress={() => setSelectedLoanMenu(loan)}
                         />
                       </Row>
+                      {canSplitNames ? (
+                        <Button
+                          label="Dividir por persona"
+                          variant="secondary"
+                          onPress={() => splitLoanByPerson(loan.id)}
+                        />
+                      ) : null}
                     </Card>
                   );
                 })
               )}
             </Section>
+
+            {settledLoans.length > 0 ? (
+              <ListGroup>
+                <SettingRow
+                  icon={Check}
+                  tone="primary"
+                  title="Ya pagados"
+                  subtitle={`${pluralCount(settledLoans.length, 'préstamo', 'préstamos')} · ${mask(
+                    formatMoney(settledLoansTotal, cur)
+                  )} ${settledSummaryActionLabel}`}
+                  chevron
+                  onPress={() => {
+                    setSettledLoansTab(
+                      settledLentLoans.length > 0 || settledBorrowedLoans.length === 0
+                        ? 'lent'
+                        : 'borrowed'
+                    );
+                    setExpandedSettledLoanMenuId(null);
+                    setShowSettledLoansSheet(true);
+                  }}
+                />
+              </ListGroup>
+            ) : null}
           </>
         ) : null}
 
@@ -1208,6 +1543,7 @@ export default function ControlScreen() {
                 setPayingDebtId(d.id);
                 setDebtPaymentInput(d.minimumPayment.toFixed(2));
                 setDebtPayFromAccId(d.accountId || sortedAccounts[0]?.id || accounts[0]?.id || '');
+                setDebtPayDate(localDateKey());
               }}
             />
           ) : null}
@@ -1614,6 +1950,43 @@ export default function ControlScreen() {
         </BottomSheet>
       ) : null}
 
+      {/* Hoja inferior: Ordenar Cuotas */}
+      {showDebtSortModal ? (
+        <BottomSheet
+          visible={showDebtSortModal}
+          title="Ordenar cuotas"
+          onClose={() => setShowDebtSortModal(false)}
+        >
+          {(
+            [
+              { key: 'date', title: 'Por fecha', subtitle: 'La más cercana primero' },
+              { key: 'platform', title: 'Por plataforma', subtitle: 'A–Z y dentro por fecha' },
+              { key: 'installment', title: 'Por monto de la cuota', subtitle: 'Mayor primero' },
+              { key: 'remaining', title: 'Por saldo pendiente', subtitle: 'Mayor primero' },
+            ] as { key: InstallmentSortMode; title: string; subtitle: string }[]
+          ).map((opt) => (
+            <OptionRow
+              key={opt.key}
+              title={opt.title}
+              subtitle={opt.subtitle}
+              selected={installmentsView.sortBy === opt.key}
+              right={
+                installmentsView.sortBy === opt.key ? (
+                  <Check size={18} color={c.primary} />
+                ) : null
+              }
+              onPress={async () => {
+                await updateInstallmentsView({
+                  ...installmentsView,
+                  sortBy: opt.key,
+                });
+                setShowDebtSortModal(false);
+              }}
+            />
+          ))}
+        </BottomSheet>
+      ) : null}
+
       {/* Hoja inferior: Abonar Cuota */}
       {payingDebtId ? (
         <BottomSheet
@@ -1629,7 +2002,8 @@ export default function ControlScreen() {
                   await registerInstallmentPayment(
                     payingDebtId,
                     amt,
-                    debtPayFromAccId || undefined
+                    debtPayFromAccId || undefined,
+                    debtPayDate
                   );
                 }
                 setPayingDebtId(null);
@@ -1643,6 +2017,14 @@ export default function ControlScreen() {
                 keyboardType="decimal-pad"
                 value={debtPaymentInput}
                 onChangeText={setDebtPaymentInput}
+              />
+            </FormRow>
+            <FormRow label="Fecha">
+              <DateField
+                bare
+                value={debtPayDate}
+                onChange={setDebtPayDate}
+                title="Fecha del abono"
               />
             </FormRow>
             <FormRow label="Cuenta">
@@ -1734,6 +2116,228 @@ export default function ControlScreen() {
         </BottomSheet>
       ) : null}
 
+      {/* Hoja inferior: Cobrar recurrente compartido */}
+      {collectRecItem && collectSheetData ? (
+        <BottomSheet
+          visible={Boolean(collectRecItem)}
+          title="Cobrar"
+          onClose={() => {
+            setCollectRecItem(null);
+            setCollectPartialLoanId(null);
+            setCollectPartialInput('');
+          }}
+          footer={
+            collectSheetData.unsettledLoans.length > 0 ? (
+              <Button
+                label="Pagaron todos"
+                onPress={async () => {
+                  for (const loan of collectSheetData.unsettledLoans) {
+                    const rem = roundMoney2(Math.max(0, loan.totalAmount - loan.paidAmount));
+                    if (rem > 0) {
+                      await registerLoanPayment(
+                        loan.id,
+                        rem,
+                        collectAccountId || undefined,
+                        0,
+                        collectDate
+                      );
+                    }
+                  }
+                  setCollectRecItem(null);
+                }}
+              />
+            ) : collectSheetData.loans.length === 0 ? (
+              <Button
+                label={collectRecItem.reimbursedThisCycle ? 'Marcar pendiente' : 'Marcar ciclo cobrado'}
+                onPress={async () => {
+                  await toggleRecurringReimbursed(collectRecItem.id);
+                  setCollectRecItem(null);
+                }}
+              />
+            ) : undefined
+          }
+        >
+          <Stack gap={S.rowGap}>
+            <Card style={{ gap: 10 }}>
+              <Strong>
+                {collectSheetData.loans.length > 0
+                  ? collectSheetData.totalPending > 0.005
+                    ? `${collectRecItem.title} · Te deben ${mask(formatMoney(collectSheetData.totalPending, cur))}`
+                    : `${collectRecItem.title} · Todo cobrado ✓`
+                  : `${collectRecItem.title} · ${
+                      collectRecItem.reimbursedThisCycle ? 'Reembolso recibido' : 'Pendiente por confirmar'
+                    }`}
+              </Strong>
+              <ProgressBar
+                value={
+                  collectSheetData.loans.length > 0
+                    ? collectSheetData.totalExpected > 0
+                      ? collectSheetData.totalCollected / collectSheetData.totalExpected
+                      : 1
+                    : collectRecItem.reimbursedThisCycle
+                    ? 1
+                    : 0
+                }
+                color={c.primary}
+              />
+              {collectSheetData.loans.length > 0 ? (
+                <MetaRow
+                  left={`Cobrado: ${mask(formatMoney(collectSheetData.totalCollected, cur))}`}
+                  right={`Total ajeno: ${mask(formatMoney(collectSheetData.totalExpected, cur))}`}
+                />
+              ) : null}
+            </Card>
+
+            <ListGroup>
+              <FormRow label="Cuenta">
+                <AccountSelectorField
+                  bare
+                  accounts={sortedAccounts}
+                  selectedId={collectAccountId}
+                  onSelect={setCollectAccountId}
+                  currency={cur}
+                  allowEmpty
+                  emptyLabel="Opcional"
+                  isOtherPersonAccount={isOtherPersonAccount}
+                />
+              </FormRow>
+              <FormRow label="Fecha">
+                <DateField
+                  bare
+                  value={collectDate}
+                  onChange={setCollectDate}
+                  title="Fecha de cobro"
+                />
+              </FormRow>
+            </ListGroup>
+
+            {collectSheetData.loans.length === 0 ? (
+              <BannerBox
+                tone="info"
+                title="Aún sin préstamos de este ciclo"
+                subtitle="Confirma este recurrente para generar un préstamo individual por cada persona."
+              />
+            ) : (
+              collectSheetData.loans.map((loan) => {
+                const remaining = roundMoney2(Math.max(0, loan.totalAmount - loan.paidAmount));
+                const isSettled = loan.isSettled || remaining <= 0.005;
+                const payments = loanPaymentsMap.get(loan.id) || [];
+                const isEditingPartial = collectPartialLoanId === loan.id && !isSettled;
+                return (
+                  <Card key={loan.id} style={{ gap: 10 }}>
+                    <ListRow
+                      minHeight={44}
+                      left={
+                        <IconTile
+                          letter={loan.personName.charAt(0).toUpperCase()}
+                          tone="primary"
+                        />
+                      }
+                      title={loan.personName}
+                      subtitle={
+                        isSettled ? 'Pagó ✓' : `Debe ${mask(formatMoney(remaining, cur))}`
+                      }
+                      right={
+                        isSettled ? (
+                          <Strong color={c.primary}>Pagó ✓</Strong>
+                        ) : (
+                          <Amount
+                            formatted={mask(formatMoney(remaining, cur))}
+                            kind="income"
+                          />
+                        )
+                      }
+                    />
+
+                    {!isSettled ? (
+                      <Row gap={S.tileGap}>
+                        <Button
+                          label="Pagó todo"
+                          variant="primary"
+                          flex
+                          onPress={async () => {
+                            await registerLoanPayment(
+                              loan.id,
+                              remaining,
+                              collectAccountId || undefined,
+                              0,
+                              collectDate
+                            );
+                            if (collectPartialLoanId === loan.id) {
+                              setCollectPartialLoanId(null);
+                              setCollectPartialInput('');
+                            }
+                          }}
+                        />
+                        <Button
+                          label="Pagó parte"
+                          variant="secondary"
+                          flex
+                          onPress={() => {
+                            if (collectPartialLoanId === loan.id) {
+                              setCollectPartialLoanId(null);
+                              setCollectPartialInput('');
+                            } else {
+                              setCollectPartialLoanId(loan.id);
+                              setCollectPartialInput(remaining.toFixed(2));
+                            }
+                          }}
+                        />
+                      </Row>
+                    ) : null}
+
+                    {isEditingPartial ? (
+                      <Stack gap={S.tileGap}>
+                        <ListGroup>
+                          <FormRow label="Monto">
+                            <FormInput
+                              keyboardType="decimal-pad"
+                              placeholder={remaining.toFixed(2)}
+                              value={collectPartialInput}
+                              onChangeText={setCollectPartialInput}
+                            />
+                          </FormRow>
+                        </ListGroup>
+                        <Button
+                          label="Guardar abono"
+                          onPress={async () => {
+                            const payCur = accountMap.get(collectAccountId)?.currency || cur;
+                            const rawAmt = parseMoneyInput(collectPartialInput, payCur);
+                            const capped = Math.min(remaining, Math.max(0, roundMoney2(rawAmt)));
+                            if (capped > 0) {
+                              await registerLoanPayment(
+                                loan.id,
+                                capped,
+                                collectAccountId || undefined,
+                                0,
+                                collectDate
+                              );
+                            }
+                            setCollectPartialLoanId(null);
+                            setCollectPartialInput('');
+                          }}
+                        />
+                      </Stack>
+                    ) : null}
+
+                    {payments.length > 0 ? (
+                      <Text style={[T.caption, { color: c.textMuted }]}>
+                        {payments
+                          .map(
+                            (lp) =>
+                              `${mask(formatMoney(lp.amount, cur))} · ${formatDayShort(lp.date)}`
+                          )
+                          .join(', ')}
+                      </Text>
+                    ) : null}
+                  </Card>
+                );
+              })
+            )}
+          </Stack>
+        </BottomSheet>
+      ) : null}
+
       {/* Hoja inferior: Abonar Préstamo */}
       {payingLoanId ? (
         <BottomSheet
@@ -1743,6 +2347,7 @@ export default function ControlScreen() {
             setPayingLoanId(null);
             setLoanPayAccountId('');
             setLoanPayFee('');
+            setLoanPayDate(localDateKey());
           }}
           footer={
             <Button
@@ -1752,11 +2357,18 @@ export default function ControlScreen() {
                 const amt = parseMoneyInput(loanPaymentInput, payCur);
                 const feeAmt = parseMoneyInput(loanPayFee, payCur);
                 if (amt > 0) {
-                  await registerLoanPayment(payingLoanId, amt, loanPayAccountId || undefined, feeAmt);
+                  await registerLoanPayment(
+                    payingLoanId,
+                    amt,
+                    loanPayAccountId || undefined,
+                    feeAmt,
+                    loanPayDate
+                  );
                 }
                 setPayingLoanId(null);
                 setLoanPayAccountId('');
                 setLoanPayFee('');
+                setLoanPayDate(localDateKey());
               }}
             />
           }
@@ -1767,6 +2379,14 @@ export default function ControlScreen() {
                 keyboardType="decimal-pad"
                 value={loanPaymentInput}
                 onChangeText={setLoanPaymentInput}
+              />
+            </FormRow>
+            <FormRow label="Fecha">
+              <DateField
+                bare
+                value={loanPayDate}
+                onChange={setLoanPayDate}
+                title="Fecha del pago"
               />
             </FormRow>
             <FormRow label="Comisión">
@@ -1858,6 +2478,169 @@ export default function ControlScreen() {
         </BottomSheet>
       ) : null}
 
+      {/* Hoja inferior: Cuotas terminadas */}
+      {showCompletedDebtsSheet ? (
+        <BottomSheet
+          visible={showCompletedDebtsSheet}
+          title="Cuotas terminadas"
+          onClose={() => setShowCompletedDebtsSheet(false)}
+        >
+          <Stack gap={S.rowGap}>
+            {installmentsViewData.completed.map((debt) => (
+              <InstallmentCard
+                key={debt.id}
+                tile={
+                  <IconTile
+                    letter={debt.platform.charAt(0).toUpperCase()}
+                    color={debt.color}
+                  />
+                }
+                title={debt.title}
+                subtitle={`${debt.platform} · Completado`}
+                total={debt.installmentsTotal}
+                paid={debt.installmentsPaid}
+                remaining={mask(formatMoneyWhole(debt.remainingBalance, cur))}
+                nextDate="Pagado"
+                nextAmount={mask(formatMoneyWhole(debt.minimumPayment, cur))}
+                onPress={() => {
+                  setShowCompletedDebtsSheet(false);
+                  setSelectedDebtMenu(debt);
+                }}
+              />
+            ))}
+          </Stack>
+        </BottomSheet>
+      ) : null}
+
+      {/* Hoja inferior: Préstamos Ya pagados */}
+      {showSettledLoansSheet ? (
+        <BottomSheet
+          visible={showSettledLoansSheet}
+          title="Ya pagados"
+          onClose={() => {
+            setShowSettledLoansSheet(false);
+            setExpandedSettledLoanMenuId(null);
+          }}
+          footer={
+            settledLoans.length > 0 ? (
+              <Button
+                label="Limpiar todos los pagados"
+                variant="danger"
+                onPress={() => {
+                  Alert.alert(
+                    'Limpiar todos los pagados',
+                    'Se quitarán del historial. Los ingresos que registraste se quedan en tus movimientos.',
+                    [
+                      { text: 'Cancelar', style: 'cancel' },
+                      {
+                        text: 'Limpiar',
+                        style: 'destructive',
+                        onPress: async () => {
+                          await clearSettledLoans(settledLoans.map((l) => l.id));
+                          setShowSettledLoansSheet(false);
+                        },
+                      },
+                    ]
+                  );
+                }}
+              />
+            ) : undefined
+          }
+        >
+          <Stack gap={S.rowGap}>
+            <ChipRow>
+              <Chip
+                label="Me pagaron"
+                active={settledLoansTab === 'lent'}
+                onPress={() => {
+                  setSettledLoansTab('lent');
+                  setExpandedSettledLoanMenuId(null);
+                }}
+              />
+              <Chip
+                label="Yo pagué"
+                active={settledLoansTab === 'borrowed'}
+                onPress={() => {
+                  setSettledLoansTab('borrowed');
+                  setExpandedSettledLoanMenuId(null);
+                }}
+              />
+            </ChipRow>
+
+            {(() => {
+              const list = settledLoansTab === 'lent' ? settledLentLoans : settledBorrowedLoans;
+              if (list.length === 0) {
+                return (
+                  <Text style={[T.caption, { color: c.textSecondary }]}>
+                    {settledLoansTab === 'lent'
+                      ? 'Sin préstamos cobrados todavía.'
+                      : 'Sin préstamos pagados todavía.'}
+                  </Text>
+                );
+              }
+              return list.map((loan) => {
+                const paymentsForLoan = loanPaymentsMap.get(loan.id) || [];
+                const lastPayDate = paymentsForLoan[0]?.date || loan.date;
+                const isLent = loan.direction === 'lent';
+                const menuOpen = expandedSettledLoanMenuId === loan.id;
+                return (
+                  <Card key={loan.id} style={{ gap: 10 }}>
+                    <ListRow
+                      minHeight={44}
+                      left={
+                        <IconTile
+                          letter={loan.personName.charAt(0).toUpperCase()}
+                          tone={isLent ? 'primary' : 'danger'}
+                        />
+                      }
+                      title={loan.category ? `${loan.personName} · ${loan.category}` : loan.personName}
+                      subtitle={`Pagado el ${formatDayShort(lastPayDate)}`}
+                      right={
+                        <Row gap={6}>
+                          <Amount
+                            formatted={mask(formatMoney(loan.totalAmount, cur))}
+                            kind={isLent ? 'income' : 'expense'}
+                          />
+                          <IconButton
+                            icon={Ellipsis}
+                            label="Más opciones"
+                            variant="alt"
+                            size={36}
+                            onPress={() =>
+                              setExpandedSettledLoanMenuId((prev) =>
+                                prev === loan.id ? null : loan.id
+                              )
+                            }
+                          />
+                        </Row>
+                      }
+                    />
+                    {paymentsForLoan.length > 0 ? (
+                      <Text style={[T.caption, { color: c.textMuted }]}>
+                        {`Pagos: ${paymentsForLoan
+                          .map((lp) => `${mask(formatMoney(lp.amount, cur))} · ${formatDayShort(lp.date)}`)
+                          .join(', ')}`}
+                      </Text>
+                    ) : null}
+                    {menuOpen ? (
+                      <OptionRow
+                        left={<IconTile icon={Trash2} tone="danger" />}
+                        title="Quitar del historial"
+                        danger
+                        onPress={async () => {
+                          setExpandedSettledLoanMenuId(null);
+                          await deleteLoanRecord(loan.id, false);
+                        }}
+                      />
+                    ) : null}
+                  </Card>
+                );
+              });
+            })()}
+          </Stack>
+        </BottomSheet>
+      ) : null}
+
       {/* Hoja inferior: Acciones de Préstamo */}
       {selectedLoanMenu ? (
         <BottomSheet
@@ -1882,9 +2665,35 @@ export default function ControlScreen() {
                 danger: true,
                 onPress: async () => {
                   const lid = selectedLoanMenu.id;
+                  const hasLinkedTx = transactions.some((t) => t.loanId === lid);
                   setSelectedLoanMenu(null);
-                  const undoFn = await deleteLoanRecord(lid);
-                  if (undoFn) showUndo('Préstamo eliminado', undoFn);
+                  if (hasLinkedTx) {
+                    Alert.alert(
+                      'Eliminar préstamo',
+                      '¿También quieres borrar los movimientos de este préstamo?',
+                      [
+                        { text: 'Cancelar', style: 'cancel' },
+                        {
+                          text: 'Solo el préstamo',
+                          onPress: async () => {
+                            const undoFn = await deleteLoanRecord(lid, false);
+                            if (undoFn) showUndo('Préstamo eliminado', undoFn);
+                          },
+                        },
+                        {
+                          text: 'Borrar movimientos',
+                          style: 'destructive',
+                          onPress: async () => {
+                            const undoFn = await deleteLoanRecord(lid, true);
+                            if (undoFn) showUndo('Préstamo eliminado', undoFn);
+                          },
+                        },
+                      ]
+                    );
+                  } else {
+                    const undoFn = await deleteLoanRecord(lid, false);
+                    if (undoFn) showUndo('Préstamo eliminado', undoFn);
+                  }
                 },
               },
             ]}

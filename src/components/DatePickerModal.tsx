@@ -226,12 +226,12 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
           onPress={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <View style={styles.headerRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={[styles.headerRow, { gap: 12 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
               <Ionicons name="calendar" size={20} color={c.primary} />
-              <Text style={[styles.headerTitle, { color: c.text, fontFamily: FONTS.bodyBold }]}>{title}</Text>
+              <Text style={[styles.headerTitle, { color: c.text, fontFamily: FONTS.bodyBold, flex: 1, minWidth: 0 }]}>{title}</Text>
             </View>
-            <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <TouchableOpacity style={{ flexShrink: 0 }} onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Ionicons name="close" size={22} color={c.textMuted} />
             </TouchableOpacity>
           </View>

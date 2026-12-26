@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { BankAccount, InstallmentDebt, LoanRecord, RecurringItem } from '../types/finance';
 import { formatMoney } from '../constants/currencies';
 import { localDateKey } from '../utils/dates';
+import { getNextDueDate } from '../utils/installmentDates';
 
 const SHORT_MONTHS_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
@@ -273,14 +274,9 @@ export async function syncAllNotifications(
     for (const debt of installmentDebts) {
       if (debt.remainingBalance <= 0) continue;
 
-      // Calcular la fecha de la próxima cuota
-      let targetDateStr = debt.firstDueDate;
-      if (!targetDateStr) {
-        // Intento con fecha actual + 15 días o 30 días
-        const d = new Date();
-        d.setDate(d.getDate() + 15);
-        targetDateStr = localDateKey(d);
-      }
+      // Calcular la fecha de la próxima cuota (cuota # installmentsPaid + 1)
+      const targetDateStr = getNextDueDate(debt);
+      if (!targetDateStr) continue;
 
       const parts = targetDateStr.split('-').map(Number);
       if (parts.length !== 3) continue;
